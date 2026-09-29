@@ -1,0 +1,31 @@
+{% for error in form.non_field_errors %}
+    <div class="alert alert-danger">{{ error }}</div>
+{% endfor %}
+
+{% for field in form %}
+    <div class="form-group">
+        {% if field.field.widget.input_type == "checkbox" %}
+            <div class="form-check">
+                {{ field }}
+                <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            </div>
+        {% else %}
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            <div class="{% if field.errors %}is-invalid{% endif %}">{{ field }}</div>
+        {% endif %}
+
+        {% if field.help_text %}
+            <small class="form-text text-muted">{{ field.help_text|safe }}</small>
+        {% endif %}
+
+        {% for error in field.errors %}
+            <div class="text-danger small">{{ error }}</div>
+        {% endfor %}
+    </div>
+{% endfor %}
+
+<script>
+    // Give Django's default widgets Bootstrap classes.
+    document.querySelectorAll("form input:not([type=checkbox]):not([type=hidden]), form select")
+        .forEach(function (el) { el.classList.add("form-control"); });
+</script>

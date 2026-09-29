@@ -1,0 +1,8 @@
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["*/migrations/*", ".venv", "staticfiles"]
+
+[tool.ruff.lint]
+# pyflakes, pycodestyle, import sorting, bugbear, pyupgrade, Django-specific rules
+select = ["F", "E", "W", "I", "B", "UP", "DJ"]

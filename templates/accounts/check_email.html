@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}Check your email{% endblock %}
+
+{% block content %}
+<div class="col-md-6 mx-auto card p-4 shadow text-center">
+    <h2 class="brand">Check your email</h2>
+    <hr>
+
+    {% if purpose == "verify" %}
+        <p>If <strong>{{ email }}</strong> belongs to an unverified account, we've sent it a verification link.</p>
+        <p class="text-muted small mb-0">
+            Didn't get it? Check your spam folder or <a href="{% url 'resend_verification' %}">send it again</a>.
+        </p>
+    {% endif %}
+</div>
+{% endblock %}

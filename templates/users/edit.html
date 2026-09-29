@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}Edit {{ managed_user.username }}{% endblock %}
+
+{% block content %}
+<form class="col-md-6 mx-auto card p-4 shadow" method="post">
+    {% csrf_token %}
+    <h2 class="brand text-center">Edit user</h2>
+    <p class="text-center text-muted small mb-0">ID: {{ managed_user.id }}</p>
+    <hr>
+
+    {% include "_form_fields.html" %}
+
+    <button type="submit" class="btn btn-success btn-block">Save</button>
+    <a href="{% url 'users:manage' %}" class="btn btn-link btn-block">Cancel</a>
+</form>
+{% endblock %}
