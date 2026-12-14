@@ -8,7 +8,8 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from . import emails
+from . import emails, services
+from .audit import Action
 from .serializers import (
     ChangePasswordSerializer,
     DetailSerializer,
@@ -18,6 +19,7 @@ from .serializers import (
     PasswordResetConfirmSerializer,
     RegisterResponseSerializer,
     RegisterSerializer,
+    TokenPairResponseSerializer,
     UidTokenSerializer,
     UserSerializer,
 )
@@ -36,8 +38,7 @@ class RegisterView(generics.CreateAPIView):
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        user = serializer.save()
-        emails.send_verification_email(request, user)
+        user = serializer.save()  # services.register_user: saves inactive, audits, emails the link
         return Response(
             {
                 "detail": "Account created. Check your email to verify your address before logging in.",
@@ -75,6 +76,7 @@ class LogoutView(generics.GenericAPIView):
             RefreshToken(serializer.validated_data["refresh"]).blacklist()
         except TokenError:
             return Response({"detail": "Token is invalid or already blacklisted."}, status=status.HTTP_400_BAD_REQUEST)
+        services.api_logged_out(request, request.user)
         return Response(status=status.HTTP_205_RESET_CONTENT)
 
 
@@ -91,25 +93,39 @@ class MeView(generics.RetrieveUpdateDestroyAPIView):
         return self.request.user
 
     def perform_update(self, serializer):
-        old_email = serializer.instance.email
-        user = serializer.save()
-        if user.email.lower() != old_email.lower():
-            user.email_verified = False
-            user.save(update_fields=["email_verified", "last_updated"])
-            emails.send_verification_email(self.request, user)
+        user = serializer.instance
+        old_email = user.email
+        changed = {name for name, value in serializer.validated_data.items() if getattr(user, name) != value}
+        serializer.save()
+        services.profile_updated(self.request, user, old_email=old_email, changed_fields=changed)
+
+    def perform_destroy(self, instance):
+        services.delete_own_account(self.request, instance)
 
 
-@extend_schema(tags=["profile"], responses={200: DetailSerializer})
+@extend_schema(tags=["profile"], responses={200: TokenPairResponseSerializer})
 class ChangePasswordView(generics.GenericAPIView):
+    """Change your password. Every existing refresh token (all devices) is revoked;
+    a fresh token pair is returned so the current client stays logged in."""
+
     serializer_class = ChangePasswordSerializer
+    throttle_scope = "auth"  # stops guessing old_password with a stolen access token
 
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        request.user.set_password(serializer.validated_data["new_password"])
-        request.user.save(update_fields=["password", "last_updated"])
+        services.set_password(
+            request, request.user, serializer.validated_data["new_password"], action=Action.PASSWORD_CHANGED
+        )
         update_session_auth_hash(request, request.user)
-        return Response({"detail": "Password updated."})
+        refresh = RefreshToken.for_user(request.user)
+        return Response(
+            {
+                "detail": "Password updated. Other sessions have been logged out.",
+                "refresh": str(refresh),
+                "access": str(refresh.access_token),
+            }
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -127,7 +143,7 @@ class VerifyEmailView(generics.GenericAPIView):
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        if emails.verify_email(serializer.validated_data["uid"], serializer.validated_data["token"]) is None:
+        if services.verify_email(request, serializer.validated_data["uid"], serializer.validated_data["token"]) is None:
             return Response(
                 {"detail": "Verification link is invalid, expired or already used."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -146,7 +162,7 @@ class ResendVerificationView(generics.GenericAPIView):
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        emails.resend_verification_email(request, serializer.validated_data["email"])
+        services.resend_verification(request, serializer.validated_data["email"])
         return Response({"detail": EMAIL_SENT_IF_EXISTS})
 
 
@@ -165,7 +181,7 @@ class PasswordResetView(generics.GenericAPIView):
     def post(self, request):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        emails.send_password_reset_email(request, serializer.validated_data["email"])
+        services.request_password_reset(request, serializer.validated_data["email"])
         return Response({"detail": EMAIL_SENT_IF_EXISTS})
 
 
@@ -188,7 +204,5 @@ class PasswordResetConfirmView(generics.GenericAPIView):
             validate_password(data["new_password"], user=user)
         except DjangoValidationError as exc:
             raise serializers.ValidationError({"new_password": list(exc.messages)}) from exc
-        user.set_password(data["new_password"])
-        user.save(update_fields=["password", "last_updated"])
-        emails.revoke_refresh_tokens(user)
+        services.set_password(request, user, data["new_password"], action=Action.PASSWORD_RESET)
         return Response({"detail": "Password has been reset. You can now log in."})

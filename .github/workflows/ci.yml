@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -42,14 +45,17 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
 
-      - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+      - name: Install locked dependencies (hash-verified)
+        run: pip install --require-hashes -r requirements-dev.txt
 
       - name: Generate a throwaway secret key
         run: echo "DJANGO_SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(64))')" >> "$GITHUB_ENV"
 
       - name: Lint (ruff)
         run: ruff check .
+
+      - name: Known vulnerabilities in dependencies (pip-audit)
+        run: pip-audit -r requirements.txt --require-hashes --progress-spinner off
 
       - name: No missing migrations
         run: python manage.py makemigrations --check --dry-run
@@ -69,7 +75,9 @@ jobs:
         run: python manage.py collectstatic --noinput
 
       - name: Run migrations on a fresh database
-        run: python manage.py migrate --noinput
+        run: |
+          python manage.py migrate --noinput
+          python manage.py createcachetable
 
       - name: Tests
         run: python manage.py test --noinput

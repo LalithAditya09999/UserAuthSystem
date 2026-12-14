@@ -20,12 +20,20 @@ class AdminUserSerializer(UniqueIncludingDeletedMixin, serializers.ModelSerializ
         ]
         read_only_fields = ["id", "date_joined", "last_login", "last_updated", "deleted"]
 
+    def validate_is_staff(self, value):
+        current = self.instance.is_staff if self.instance is not None else False
+        if value != current and not self.context["request"].user.is_superuser:
+            raise serializers.ValidationError("Only a superuser can grant or remove staff access.")
+        return value
+
     def validate_password(self, value):
         validate_password(value, user=self.instance)
         return value
 
     def create(self, validated_data):
         # No password -> unusable password; the user can't log in until one is set.
+        # Staff-created accounts skip email verification (an admin vouches for them).
+        validated_data.setdefault("email_verified", True)
         return User.objects.create_user(**validated_data)
 
     def update(self, instance, validated_data):
@@ -33,5 +41,5 @@ class AdminUserSerializer(UniqueIncludingDeletedMixin, serializers.ModelSerializ
         instance = super().update(instance, validated_data)
         if password:
             instance.set_password(password)
-            instance.save(update_fields=["password", "last_updated"])
+            instance.save(update_fields=["password", "password_changed_at", "last_updated"])
         return instance

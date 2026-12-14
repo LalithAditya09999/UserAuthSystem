@@ -23,6 +23,16 @@ class ManageUserForm(UniqueIncludingDeletedFormMixin, forms.ModelForm):
             "gender", "phone_number", "is_active", "is_staff",
         ]
 
+    def __init__(self, *args, actor, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.actor = actor
+        if not actor.is_superuser:
+            # Only superusers can grant or remove staff access.
+            self.fields["is_staff"].disabled = True
+        if self.instance.pk is None:
+            # Staff-created accounts skip email verification (an admin vouches for them).
+            self.fields["email_verified"].initial = True
+
     def clean_password(self):
         password = self.cleaned_data.get("password")
         if password:

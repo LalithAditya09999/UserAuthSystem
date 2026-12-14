@@ -1,10 +1,10 @@
 import re
 import uuid
 
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate, get_user_model
 from django.core import mail
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
@@ -14,6 +14,11 @@ NEW_PASSWORD = "An0ther-Str0ng!"
 
 VERIFY_LINK = re.compile(r"/verify-email/(?P<uid>[^/\s]+)/(?P<token>[^/\s]+)/")
 RESET_LINK = re.compile(r"/reset/(?P<uid>[^/\s]+)/(?P<token>[^/\s]+)/")
+
+
+def can_authenticate(username, password):
+    """Like client.login(), but passes a request (required by the django-axes backend)."""
+    return authenticate(RequestFactory().post("/login/"), username=username, password=password) is not None
 
 
 def link_from_last_email(pattern):
@@ -48,7 +53,7 @@ class UserModelTests(TestCase):
     def test_soft_deleted_user_cannot_authenticate(self):
         user = User.objects.create_user("dave", "dave@example.com", PASSWORD)
         user.delete()
-        self.assertFalse(self.client.login(username="dave", password=PASSWORD))
+        self.assertFalse(can_authenticate("dave", PASSWORD))
 
     def test_superuser_is_verified(self):
         admin = User.objects.create_superuser("root", "root@example.com", PASSWORD)
@@ -319,7 +324,7 @@ class WebAuthTests(TestCase):
             form_page.redirect_chain[-1][0], {"new_password1": NEW_PASSWORD, "new_password2": NEW_PASSWORD}
         )
         self.assertRedirects(done, reverse("password_reset_complete"))
-        self.assertTrue(self.client.login(username="frank", password=NEW_PASSWORD))
+        self.assertTrue(can_authenticate("frank", NEW_PASSWORD))
 
     def test_csrf_enforced_on_login_form(self):
         client = self.client_class(enforce_csrf_checks=True)

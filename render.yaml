@@ -3,6 +3,8 @@
 
 databases:
   - name: userauth-db
+    # The free plan has NO backups and expires after 30 days. For real users use a paid plan
+    # (daily backups + point-in-time recovery). See docs/RUNBOOK.md.
     plan: free
     databaseName: userauth
     user: userauth
@@ -12,9 +14,13 @@ services:
     name: userauth
     runtime: python
     plan: free
-    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate --noinput
-    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
-    healthCheckPath: /login/
+    buildCommand: >-
+      pip install --require-hashes -r requirements.txt &&
+      python manage.py collectstatic --noinput &&
+      python manage.py migrate --noinput &&
+      python manage.py createcachetable
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --timeout 30 --graceful-timeout 20
+    healthCheckPath: /healthz/
     envVars:
       - key: PYTHON_VERSION
         value: 3.13.3
@@ -28,11 +34,17 @@ services:
         generateValue: true
       - key: DJANGO_DEBUG
         value: "False"
+      # Render's load balancer appends one X-Forwarded-For hop. Used for rate limits, lockouts and audit IPs.
+      - key: TRUSTED_PROXY_COUNT
+        value: "1"
       # Raise to 31536000 once you've confirmed HTTPS works on your final domain.
       - key: DJANGO_SECURE_HSTS_SECONDS
         value: "3600"
+      # Error tracking: paste your Sentry DSN (free tier is fine). Empty = disabled.
+      - key: SENTRY_DSN
+        sync: false
       # Email: without EMAIL_HOST, verification/reset emails are printed to the Render logs.
-      # Fill these in the dashboard (e.g. Gmail app password, Brevo, SendGrid, Mailgun SMTP).
+      # Fill these in the dashboard (e.g. Brevo, SendGrid, Mailgun, or a Gmail app password).
       - key: EMAIL_HOST
         sync: false
       - key: EMAIL_PORT

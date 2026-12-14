@@ -3,8 +3,10 @@ from django.db.models import Q
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
+
+from accounts import services
 
 from .serializers import AdminUserSerializer
 
@@ -49,10 +51,28 @@ class UserViewSet(viewsets.ModelViewSet):
             )
         return queryset
 
+    def get_object(self):
+        user = super().get_object()
+        if self.request.method not in permissions.SAFE_METHODS and not services.can_manage(self.request.user, user):
+            raise PermissionDenied("Only a superuser can change a superuser account.")
+        return user
+
+    def perform_create(self, serializer):
+        services.staff_created_user(self.request, serializer.save())
+
+    def perform_update(self, serializer):
+        user = serializer.instance
+        changed = {name for name, value in serializer.validated_data.items() if getattr(user, name, None) != value}
+        serializer.save()
+        services.staff_updated_user(
+            self.request, user, changed_fields=changed, password_changed="password" in serializer.validated_data
+        )
+
     def perform_destroy(self, instance):
-        if instance.pk == self.request.user.pk:
-            raise ValidationError("You cannot delete your own account from the management API.")
-        instance.delete()  # soft delete
+        try:
+            services.staff_delete_user(self.request, instance)
+        except services.CannotDeleteSelf as exc:
+            raise ValidationError(str(exc)) from exc
 
     @action(detail=False, methods=["get"])
     def deleted(self, request):
@@ -62,5 +82,5 @@ class UserViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def restore(self, request, pk=None):
         user = self.get_object()
-        user.undelete()
+        services.staff_restore_user(request, user)
         return Response(self.get_serializer(user).data)

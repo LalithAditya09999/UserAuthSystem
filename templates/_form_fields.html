@@ -23,9 +23,3 @@
         {% endfor %}
     </div>
 {% endfor %}
-
-<script>
-    // Give Django's default widgets Bootstrap classes.
-    document.querySelectorAll("form input:not([type=checkbox]):not([type=hidden]), form select")
-        .forEach(function (el) { el.classList.add("form-control"); });
-</script>

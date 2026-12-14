@@ -1,8 +1,11 @@
 import uuid
 
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser, UserManager
 from django.core.validators import RegexValidator
 from django.db import models
+from django.db.models.functions import Lower
+from django.utils import timezone
 from safedelete.managers import SafeDeleteManager
 from safedelete.models import SOFT_DELETE, SafeDeleteModel
 
@@ -44,6 +47,7 @@ class User(SafeDeleteModel, AbstractUser):
     gender = models.CharField(max_length=1, choices=Gender.choices, default=Gender.UNSPECIFIED)
     # Stored as text: phone numbers overflow integer columns and can have a leading +.
     phone_number = models.CharField(max_length=16, blank=True, validators=[phone_validator])
+    password_changed_at = models.DateTimeField(null=True, blank=True, editable=False)
     last_updated = models.DateTimeField(auto_now=True)
 
     objects = SafeDeleteUserManager()
@@ -54,6 +58,82 @@ class User(SafeDeleteModel, AbstractUser):
         swappable = "AUTH_USER_MODEL"
         default_manager_name = "objects"
         ordering = ["-last_updated"]
+        constraints = [
+            # Enforced by the database, so "Alice" / "alice" can't both exist even under a race,
+            # and soft-deleted rows still hold their email/username.
+            models.UniqueConstraint(Lower("email"), name="accounts_user_email_ci_unique"),
+            models.UniqueConstraint(Lower("username"), name="accounts_user_username_ci_unique"),
+        ]
+        indexes = [
+            models.Index(fields=["-last_updated"], name="accounts_user_updated_idx"),
+            models.Index(fields=["deleted"], name="accounts_user_deleted_idx"),
+        ]
 
     def __str__(self):
         return f"{self.username} <{self.email}>"
+
+    def save(self, *args, **kwargs):
+        if self.email:
+            self.email = self.email.strip().lower()
+        super().save(*args, **kwargs)
+
+    def set_password(self, raw_password):
+        super().set_password(raw_password)
+        self.password_changed_at = timezone.now()
+
+
+class AuditEvent(models.Model):
+    """Append-only record of security-relevant events (logins, password changes, admin actions)."""
+
+    class Action(models.TextChoices):
+        REGISTERED = "registered", "Registered"
+        EMAIL_VERIFIED = "email_verified", "Email verified"
+        EMAIL_CHANGED = "email_changed", "Email changed"
+        LOGIN_SUCCEEDED = "login_succeeded", "Login succeeded"
+        LOGIN_FAILED = "login_failed", "Login failed"
+        LOCKED_OUT = "locked_out", "Locked out"
+        LOGGED_OUT = "logged_out", "Logged out"
+        PASSWORD_CHANGED = "password_changed", "Password changed"
+        PASSWORD_RESET_REQUESTED = "password_reset_requested", "Password reset requested"
+        PASSWORD_RESET = "password_reset", "Password reset"
+        PROFILE_UPDATED = "profile_updated", "Profile updated"
+        ACCOUNT_DELETED = "account_deleted", "Account deleted (self)"
+        USER_CREATED = "user_created", "User created (staff)"
+        USER_UPDATED = "user_updated", "User updated (staff)"
+        USER_DELETED = "user_deleted", "User deleted (staff)"
+        USER_RESTORED = "user_restored", "User restored (staff)"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+    action = models.CharField(max_length=40, choices=Action.choices)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="audit_actions", help_text="Who performed the action (empty for anonymous).",
+    )
+    target = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="audit_events", help_text="Whose account the action affected.",
+    )
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=255, blank=True)
+    request_id = models.CharField(max_length=64, blank=True)
+    metadata = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["-created_at"], name="audit_created_idx"),
+            models.Index(fields=["target", "-created_at"], name="audit_target_idx"),
+            models.Index(fields=["action", "-created_at"], name="audit_action_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.created_at:%Y-%m-%d %H:%M:%S} {self.action}"
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("Audit events are append-only and cannot be modified.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Audit events are append-only and cannot be deleted.")

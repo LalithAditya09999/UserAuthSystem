@@ -1,9 +1,11 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.signals import user_logged_in
 from rest_framework import exceptions, serializers
 from rest_framework_simplejwt.exceptions import AuthenticationFailed as JWTAuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
+from . import services
 from .emails import is_unverified_with_valid_password
 
 User = get_user_model()
@@ -58,8 +60,11 @@ class RegisterSerializer(UniqueIncludingDeletedMixin, serializers.ModelSerialize
         return attrs
 
     def create(self, validated_data):
-        # Inactive until the emailed verification link is clicked.
-        return User.objects.create_user(**validated_data, is_active=False)
+        password = validated_data.pop("password")
+        user = User(**validated_data)
+        user.set_password(password)
+        # Saved inactive; activated by the emailed verification link.
+        return services.register_user(self.context["request"], user)
 
 
 class RegisterResponseSerializer(serializers.Serializer):
@@ -68,12 +73,20 @@ class RegisterResponseSerializer(serializers.Serializer):
 
 
 class LoginSerializer(TokenObtainPairSerializer):
-    """Standard JWT login, with a clear error for accounts whose email isn't verified yet."""
+    """Standard JWT login, plus brute-force lockout (django-axes), an audit entry,
+    and a clear error for accounts whose email isn't verified yet."""
 
     def validate(self, attrs):
+        request = self.context["request"]
         try:
-            return super().validate(attrs)
+            data = super().validate(attrs)
         except exceptions.AuthenticationFailed as exc:
+            # Axes flags the (DRF) request when this username+IP is locked out. Answer 429
+            # and do NOT check the password below, or the lockout could be side-stepped.
+            if getattr(request, "axes_locked_out", False):
+                raise exceptions.Throttled(
+                    detail="Too many failed login attempts. Try again later or reset your password."
+                ) from exc
             if is_unverified_with_valid_password(attrs.get(self.username_field), attrs.get("password")):
                 # SimpleJWT's variant puts {"detail", "code"} in the body so clients can branch on the code.
                 raise JWTAuthenticationFailed(
@@ -81,10 +94,19 @@ class LoginSerializer(TokenObtainPairSerializer):
                     code="email_not_verified",
                 ) from exc
             raise
+        # SimpleJWT doesn't send Django's login signal; sending it resets the axes failure count,
+        # updates last_login and writes the audit entry, exactly like a web login.
+        user_logged_in.send(sender=self.user.__class__, request=request, user=self.user)
+        return data
 
 
 class DetailSerializer(serializers.Serializer):
     detail = serializers.CharField()
+
+
+class TokenPairResponseSerializer(DetailSerializer):
+    refresh = serializers.CharField()
+    access = serializers.CharField()
 
 
 class EmailSerializer(serializers.Serializer):

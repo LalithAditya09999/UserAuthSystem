@@ -47,7 +47,7 @@
 
                                     {% if u.pk != user.pk %}
                                         <form class="d-inline" method="post" action="{% url 'users:delete' u.id %}"
-                                              onsubmit="return confirm('Delete {{ u.username|escapejs }}?');">
+                                              data-confirm="Delete {{ u.username }}?">
                                             {% csrf_token %}
                                             <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
                                         </form>

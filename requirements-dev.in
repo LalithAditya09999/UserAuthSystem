@@ -1,0 +1,7 @@
+# Development / CI tools, constrained to the same versions as production.
+#   pip-compile --generate-hashes --strip-extras requirements-dev.in
+-c requirements.txt
+-r requirements.in
+ruff
+pip-audit
+pip-tools

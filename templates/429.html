@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}Too many requests{% endblock %}
+
+{% block content %}
+<div class="col-md-6 mx-auto card p-4 shadow text-center">
+    <h2 class="text-danger">Too many requests</h2>
+    <hr>
+    <p class="mb-0">You've made too many attempts in a short time. Please wait a few minutes and try again.</p>
+</div>
+{% endblock %}

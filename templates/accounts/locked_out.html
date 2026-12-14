@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}Account temporarily locked{% endblock %}
+
+{% block content %}
+<div class="col-md-6 mx-auto card p-4 shadow text-center">
+    <h2 class="text-danger">Too many failed logins</h2>
+    <hr>
+    <p>
+        Logins for this account from your network are paused
+        {% if cooloff_timedelta %}for {{ cooloff_timedelta }}{% else %}for a while{% endif %}
+        after {{ failure_limit }} failed attempts.
+    </p>
+    <p class="mb-0">
+        Forgot your password? <a href="{% url 'password_reset' %}">Reset it</a>.
+    </p>
+</div>
+{% endblock %}

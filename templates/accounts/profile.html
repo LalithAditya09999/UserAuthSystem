@@ -16,7 +16,7 @@
 </form>
 
 <form class="col-md-6 mx-auto mt-3 text-center" method="post" action="{% url 'delete_account' %}"
-      onsubmit="return confirm('Delete your account?');">
+      data-confirm="Delete your account?">
     {% csrf_token %}
     <button type="submit" class="btn btn-outline-danger btn-sm">Delete my account</button>
 </form>

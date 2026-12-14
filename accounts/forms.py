@@ -14,6 +14,8 @@ class LoginForm(AuthenticationForm):
         try:
             return super().clean()
         except forms.ValidationError as exc:
+            if getattr(self.request, "axes_locked_out", False):
+                raise  # locked out: never check the password (the middleware shows the lockout page)
             username = self.cleaned_data.get("username")
             password = self.cleaned_data.get("password")
             if is_unverified_with_valid_password(username, password):
