@@ -3,6 +3,10 @@ from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerSplitView
 
+from features.views import feature_list, manage_features
+from mfa.views import challenge as mfa_challenge
+from social.api_views import GoogleLoginView
+
 from .views import healthz
 
 # Swagger UI / ReDoc set inline styles from their own JS. Allow inline *styles* (never scripts)
@@ -18,8 +22,19 @@ urlpatterns = [
     path("api/redoc/", docs_csp(SpectacularRedocView.as_view(url_name="schema")), name="redoc"),
     # REST API
     path("api/auth/", include("accounts.api_urls")),
+    path("api/auth/features/", feature_list, name="api-features"),
+    path("api/auth/email-login/", include("magic_login.api_urls")),
+    path("api/auth/2fa/", include("mfa.api_urls")),
+    path("api/auth/google/", GoogleLoginView.as_view(), name="api-google-login"),
+    path("api/auth/passkeys/", include("passkeys.api_urls")),
     path("api/users/", include("users.api_urls")),
     # HTML pages
     path("", include("accounts.urls")),
+    path("login/email/", include("magic_login.urls")),
+    path("login/2fa/", mfa_challenge, name="mfa_challenge"),
+    path("login/", include("social.urls")),
+    path("account/2fa/", include("mfa.urls")),
+    path("account/passkeys/", include("passkeys.urls")),
+    path("manage/features/", manage_features, name="manage_features"),
     path("manage/", include("users.urls")),
 ]

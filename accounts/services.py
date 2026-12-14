@@ -8,6 +8,8 @@ can't drift apart.
 from django.contrib.auth import get_user_model
 from django.db import transaction
 
+from features.registry import is_enabled
+
 from . import emails
 from .audit import Action, record
 from .security import is_rate_limited
@@ -25,12 +27,17 @@ EMAIL_WINDOW_SECONDS = 60 * 60
 # ---------------------------------------------------------------------------
 
 def register_user(request, user):
-    """Save a new self-registered user (inactive until verified) and send the verification email."""
-    user.is_active = False
+    """Save a new self-registered user.
+
+    With the email_verification feature on, the account stays inactive until the emailed link is used.
+    """
+    must_verify = is_enabled("email_verification")
+    user.is_active = not must_verify
     user.email_verified = False
     user.save()
     record(Action.REGISTERED, request=request, actor=user, target=user)
-    emails.send_verification_email(request, user)
+    if must_verify:
+        emails.send_verification_email(request, user)
     return user
 
 

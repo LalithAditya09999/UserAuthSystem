@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}Security{% endblock %}
+
+{% block content %}
+<div class="col-md-7 mx-auto card p-4 shadow">
+    <h2 class="brand">Security</h2>
+    <p class="text-muted">Choose how you sign in and how your account is protected.</p>
+
+    {% if features.totp %}
+        <div class="feature-row d-flex justify-content-between align-items-center">
+            <div>
+                <strong>Two-factor authentication</strong>
+                <div class="small text-muted">
+                    {% if has_totp %}
+                        On · {{ backup_codes_remaining }} backup code{{ backup_codes_remaining|pluralize }} left
+                    {% else %}
+                        Off — add a code from an authenticator app to every sign-in
+                    {% endif %}
+                </div>
+            </div>
+            <a class="btn btn-sm {% if has_totp %}btn-outline-secondary{% else %}btn-success{% endif %}" href="{% url 'mfa:manage' %}">
+                {% if has_totp %}Manage{% else %}Turn on{% endif %}
+            </a>
+        </div>
+    {% endif %}
+
+    {% if features.passkeys %}
+        <div class="feature-row d-flex justify-content-between align-items-center">
+            <div>
+                <strong>Passkeys</strong>
+                <div class="small text-muted">
+                    {% if passkey_count %}
+                        {{ passkey_count }} passkey{{ passkey_count|pluralize }} — sign in with your fingerprint, face or PIN
+                    {% else %}
+                        Sign in with your fingerprint, face or device PIN instead of a password
+                    {% endif %}
+                </div>
+            </div>
+            <a class="btn btn-sm {% if passkey_count %}btn-outline-secondary{% else %}btn-success{% endif %}" href="{% url 'passkeys:manage' %}">
+                {% if passkey_count %}Manage{% else %}Add a passkey{% endif %}
+            </a>
+        </div>
+    {% endif %}
+
+    {% if features.google %}
+        <div class="feature-row d-flex justify-content-between align-items-center">
+            <div>
+                <strong>Google</strong>
+                <div class="small text-muted">
+                    {% if google_linked %}Linked — you can use “Continue with Google”{% else %}Not linked. Use “Continue with Google” on the login page with the same email to link it.{% endif %}
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    <div class="feature-row d-flex justify-content-between align-items-center">
+        <div>
+            <strong>Password</strong>
+            <div class="small text-muted">
+                {% if user.has_usable_password %}Set{% else %}No password — you sign in another way{% endif %}
+            </div>
+        </div>
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'password_change' %}">Change</a>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Two-factor authentication{% endblock %}
+
+{% block content %}
+<div class="col-md-7 mx-auto card p-4 shadow">
+    <h2 class="brand">Two-factor authentication</h2>
+
+    {% if enabled %}
+        <p class="mb-1"><span class="badge badge-success">On</span> Your sign-ins need a code from your authenticator app.</p>
+        <p class="text-muted small">{{ remaining }} unused backup code{{ remaining|pluralize }} left.</p>
+
+        <hr>
+        <h5>New backup codes</h5>
+        <form method="post" action="{% url 'mfa:regenerate' %}">
+            {% csrf_token %}
+            {% with form=regenerate_form %}{% include "_form_fields.html" %}{% endwith %}
+            <button type="submit" class="btn btn-outline-secondary btn-sm">Generate new backup codes</button>
+        </form>
+
+        <hr>
+        <h5 class="text-danger">Turn off 2FA</h5>
+        <form method="post" action="{% url 'mfa:disable' %}" data-confirm="Turn off two-factor authentication?">
+            {% csrf_token %}
+            {% with form=disable_form %}{% include "_form_fields.html" %}{% endwith %}
+            <button type="submit" class="btn btn-outline-danger btn-sm">Turn off</button>
+        </form>
+    {% else %}
+        <ol class="pl-3">
+            <li>Install an authenticator app (Google Authenticator, Microsoft Authenticator, Authy, 1Password…).</li>
+            <li>Scan this QR code, or type the key by hand.</li>
+            <li>Enter the 6-digit code the app shows.</li>
+        </ol>
+
+        <div class="text-center">
+            <img class="qr img-fluid" src="{{ qr }}" alt="QR code for your authenticator app">
+            <p class="small text-muted mt-2">Key: <code>{{ secret }}</code></p>
+        </div>
+
+        <form method="post">
+            {% csrf_token %}
+            {% include "_form_fields.html" %}
+            <button type="submit" class="btn btn-success btn-block">Turn on 2FA</button>
+        </form>
+    {% endif %}
+
+    <a class="btn btn-link mt-2" href="{% url 'security' %}">Back to security</a>
+</div>
+{% endblock %}

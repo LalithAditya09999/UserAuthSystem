@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}Two-factor authentication{% endblock %}
+
+{% block content %}
+<form class="col-md-5 mx-auto card p-4 shadow" method="post">
+    {% csrf_token %}
+    <h2 class="brand text-center">One more step</h2>
+    <p class="text-center text-muted small">Open your authenticator app and enter the 6-digit code. Lost your phone? Use a backup code.</p>
+    <hr>
+
+    {% include "_form_fields.html" %}
+
+    <button type="submit" class="btn btn-success btn-block">Verify</button>
+    <a class="btn btn-link btn-block" href="{% url 'login' %}">Cancel</a>
+</form>
+{% endblock %}

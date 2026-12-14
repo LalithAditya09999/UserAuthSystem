@@ -102,6 +102,16 @@ class AuditEvent(models.Model):
         USER_UPDATED = "user_updated", "User updated (staff)"
         USER_DELETED = "user_deleted", "User deleted (staff)"
         USER_RESTORED = "user_restored", "User restored (staff)"
+        FEATURES_CHANGED = "features_changed", "Login features changed"
+        EMAIL_LOGIN_REQUESTED = "email_login_requested", "Email sign-in requested"
+        MFA_ENABLED = "mfa_enabled", "2FA enabled"
+        MFA_DISABLED = "mfa_disabled", "2FA disabled"
+        MFA_FAILED = "mfa_failed", "2FA code rejected"
+        BACKUP_CODE_USED = "backup_code_used", "Backup code used"
+        BACKUP_CODES_REGENERATED = "backup_codes_regenerated", "Backup codes regenerated"
+        PASSKEY_ADDED = "passkey_added", "Passkey added"
+        PASSKEY_REMOVED = "passkey_removed", "Passkey removed"
+        SOCIAL_LINKED = "social_linked", "Social account linked"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     created_at = models.DateTimeField(default=timezone.now, editable=False)

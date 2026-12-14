@@ -6,3 +6,40 @@ body {
     color: green;
     font-weight: bold;
 }
+
+.divider {
+    display: flex;
+    align-items: center;
+    color: #6c757d;
+    font-size: 0.85rem;
+}
+
+.divider::before,
+.divider::after {
+    content: "";
+    flex: 1;
+    border-bottom: 1px solid #dee2e6;
+}
+
+.divider span {
+    padding: 0 0.75rem;
+}
+
+.feature-row {
+    border-bottom: 1px solid #f1f3f5;
+    padding: 0.75rem 0;
+}
+
+.feature-row:last-child {
+    border-bottom: 0;
+}
+
+.backup-codes {
+    font-family: SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 1.1rem;
+    letter-spacing: 0.05em;
+}
+
+.qr {
+    max-width: 220px;
+}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Passkeys{% endblock %}
+
+{% block content %}
+<div class="col-md-7 mx-auto card p-4 shadow">
+    <h2 class="brand">Passkeys</h2>
+    <p class="text-muted">
+        A passkey lets you sign in with your fingerprint, face or device PIN. Nothing to remember,
+        and it can't be phished. It counts as two-factor on its own.
+    </p>
+
+    {% for passkey in passkeys %}
+        <div class="feature-row d-flex justify-content-between align-items-center">
+            <div>
+                <strong>{{ passkey.name }}</strong>
+                <div class="small text-muted">
+                    Added {{ passkey.created_at|date:"Y-m-d" }}
+                    {% if passkey.last_used_at %}· last used {{ passkey.last_used_at|timesince }} ago{% endif %}
+                    {% if passkey.backed_up %}· synced{% endif %}
+                </div>
+            </div>
+            <form method="post" action="{% url 'passkeys:remove' passkey.id %}" data-confirm="Remove {{ passkey.name }}?">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-danger btn-sm">Remove</button>
+            </form>
+        </div>
+    {% empty %}
+        <p class="text-muted">No passkeys yet.</p>
+    {% endfor %}
+
+    <hr>
+    {% csrf_token %}
+    <div class="form-group">
+        <label for="passkey-name">Name this passkey</label>
+        <input id="passkey-name" class="form-control" data-passkey-name maxlength="64" placeholder="e.g. My laptop">
+    </div>
+    <button type="button" class="btn btn-success"
+            data-passkey="register"
+            data-options-url="{% url 'passkeys:register_options' %}"
+            data-url="{% url 'passkeys:register' %}">
+        Add a passkey
+    </button>
+    <div data-passkey-status></div>
+
+    <a class="btn btn-link mt-2" href="{% url 'security' %}">Back to security</a>
+</div>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{% static 'js/passkeys.js' %}" defer></script>
+{% endblock %}

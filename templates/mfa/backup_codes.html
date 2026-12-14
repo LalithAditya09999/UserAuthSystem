@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}Backup codes{% endblock %}
+
+{% block content %}
+<div class="col-md-6 mx-auto card p-4 shadow">
+    <h2 class="brand">{% if first_time %}2FA is on{% else %}New backup codes{% endif %}</h2>
+    <p>
+        Save these backup codes somewhere safe (a password manager is ideal). Each works once, if you lose
+        your phone. <strong>They won't be shown again.</strong>
+        {% if not first_time %}Your old backup codes no longer work.{% endif %}
+    </p>
+
+    <div class="row backup-codes text-center">
+        {% for code in codes %}
+            <div class="col-6 py-1">{{ code }}</div>
+        {% endfor %}
+    </div>
+
+    <a class="btn btn-success btn-block mt-3" href="{% url 'security' %}">I've saved them</a>
+</div>
+{% endblock %}

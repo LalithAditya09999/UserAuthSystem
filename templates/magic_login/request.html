@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}Sign in with email{% endblock %}
+
+{% block content %}
+<form class="col-md-5 mx-auto card p-4 shadow" method="post">
+    {% csrf_token %}
+    <h2 class="brand text-center">Sign in with email</h2>
+    <p class="text-center text-muted small">We'll email you a one-time code and a sign-in link. No password needed.</p>
+    <hr>
+
+    {% include "_form_fields.html" %}
+
+    <button type="submit" class="btn btn-success btn-block">Send me a code</button>
+    <a class="btn btn-link btn-block" href="{% url 'login' %}">Other ways to sign in</a>
+</form>
+{% endblock %}

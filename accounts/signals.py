@@ -22,7 +22,13 @@ def _channel(request):
 
 @receiver(user_logged_in)
 def on_logged_in(sender, request, user, **kwargs):
-    record(Action.LOGIN_SUCCEEDED, request=request, actor=user, target=user, channel=_channel(request))
+    # accounts.login_flow sets login_method ("password", "email_code", "google", "passkey", ...).
+    method = getattr(request, "login_method", "password")
+    mfa = getattr(request, "login_mfa", False)
+    record(
+        Action.LOGIN_SUCCEEDED, request=request, actor=user, target=user,
+        channel=_channel(request), method=method, mfa=mfa,
+    )
 
 
 @receiver(user_logged_out)

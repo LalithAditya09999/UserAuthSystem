@@ -78,6 +78,12 @@ INSTALLED_APPS = [
     # Local
     "accounts",
     "users",
+    # Login feature modules (each can be switched on/off by the app owner at /manage/features/)
+    "features",
+    "magic_login",
+    "mfa",
+    "social",
+    "passkeys",
 ]
 
 MIDDLEWARE = [
@@ -108,6 +114,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "features.context_processors.features",
             ],
         },
     },
@@ -293,6 +300,27 @@ EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "User Auth System <no-reply@localhost>")
+
+# ---------------------------------------------------------------------------
+# Login feature modules
+# ---------------------------------------------------------------------------
+
+# Google sign-in (Google Cloud console -> APIs & Services -> Credentials -> OAuth client ID, "Web application").
+# Authorised redirect URI: https://<your-domain>/login/google/callback/
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+
+# Passkeys (WebAuthn): the domain users see, and the exact origin of the site.
+WEBAUTHN_RP_ID = os.environ.get("WEBAUTHN_RP_ID", RENDER_EXTERNAL_HOSTNAME or "localhost")
+WEBAUTHN_RP_NAME = os.environ.get("WEBAUTHN_RP_NAME", "User Auth System")
+WEBAUTHN_ORIGIN = os.environ.get(
+    "WEBAUTHN_ORIGIN",
+    f"https://{RENDER_EXTERNAL_HOSTNAME}" if RENDER_EXTERNAL_HOSTNAME else "http://localhost:8000",
+)
+
+# Encrypts 2FA secrets at rest. Set its own value in production so rotating DJANGO_SECRET_KEY
+# doesn't make every user's authenticator app stop working.
+FIELD_ENCRYPTION_KEY = os.environ.get("FIELD_ENCRYPTION_KEY", "") or SECRET_KEY
 
 # Lifetime of email-verification and password-reset links.
 PASSWORD_RESET_TIMEOUT = int(os.environ.get("PASSWORD_RESET_TIMEOUT", str(60 * 60 * 24)))

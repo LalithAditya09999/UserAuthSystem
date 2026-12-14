@@ -1,9 +1,8 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
-from django.contrib.auth.signals import user_logged_in
 from rest_framework import exceptions, serializers
 from rest_framework_simplejwt.exceptions import AuthenticationFailed as JWTAuthenticationFailed
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.serializers import TokenObtainSerializer
 
 from . import services
 from .emails import is_unverified_with_valid_password
@@ -72,14 +71,16 @@ class RegisterResponseSerializer(serializers.Serializer):
     user = UserSerializer()
 
 
-class LoginSerializer(TokenObtainPairSerializer):
-    """Standard JWT login, plus brute-force lockout (django-axes), an audit entry,
-    and a clear error for accounts whose email isn't verified yet."""
+class LoginSerializer(TokenObtainSerializer):
+    """Checks username + password (with django-axes lockout) and returns the user.
+
+    Tokens (or a 2FA challenge) are produced by accounts.login_flow, not here.
+    """
 
     def validate(self, attrs):
         request = self.context["request"]
         try:
-            data = super().validate(attrs)
+            super().validate(attrs)
         except exceptions.AuthenticationFailed as exc:
             # Axes flags the (DRF) request when this username+IP is locked out. Answer 429
             # and do NOT check the password below, or the lockout could be side-stepped.
@@ -94,10 +95,17 @@ class LoginSerializer(TokenObtainPairSerializer):
                     code="email_not_verified",
                 ) from exc
             raise
-        # SimpleJWT doesn't send Django's login signal; sending it resets the axes failure count,
-        # updates last_login and writes the audit entry, exactly like a web login.
-        user_logged_in.send(sender=self.user.__class__, request=request, user=self.user)
-        return data
+        return {"user": self.user}
+
+
+class LoginResponseSerializer(serializers.Serializer):
+    """Either a token pair, or `mfa_required` + `mfa_token` to send to /api/auth/2fa/verify/."""
+
+    refresh = serializers.CharField(required=False)
+    access = serializers.CharField(required=False)
+    mfa_required = serializers.BooleanField(required=False)
+    mfa_token = serializers.CharField(required=False)
+    detail = serializers.CharField(required=False)
 
 
 class DetailSerializer(serializers.Serializer):

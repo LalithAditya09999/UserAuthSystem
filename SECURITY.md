@@ -16,6 +16,8 @@ repository, not on hiding how it works.
 | Database credentials / `DATABASE_URL` | Host environment variables | Rotate the database password. |
 | SMTP credentials | Host environment variables | Rotate at the email provider. |
 | `SENTRY_DSN` | Host environment variables | Low risk (write-only), but rotate in Sentry. |
+| `FIELD_ENCRYPTION_KEY` (encrypts 2FA seeds) | Host environment variables | Users must set up 2FA again after rotation; consider seeds exposed. |
+| `GOOGLE_CLIENT_SECRET` | Host environment variables | Rotate in Google Cloud console. |
 
 `.env` is git-ignored. GitHub secret scanning / push protection should be enabled on the repository.
 
@@ -34,9 +36,14 @@ repository, not on hiding how it works.
 | Audit | Append-only `AuditEvent` log (logins, failures, lockouts, password and admin changes) with IP and request id; no secrets stored | `AuditLogTests` |
 | Supply chain | Hash-pinned lockfile, `pip-audit` in CI, Dependabot | `.github/` |
 | Operations | `/healthz/`, JSON logs with request ids, optional Sentry | `OperationsTests` |
+| Login modules | Owner switchboard (`/manage/features/`); every method finishes in `accounts/login_flow.py`, so none can skip 2FA, audit or lockout reset; switched-off modules return 404 | `features/tests.py` |
+| 2FA | TOTP with replay protection, encrypted seeds, hashed single-use backup codes, 5-attempt challenges | `mfa/tests.py` |
+| Email sign-in | 6-digit code + link, hashed, 10-minute single use, 5 guesses, link needs a click (scanner-safe) | `magic_login/tests.py` |
+| Google | OIDC with state, nonce and PKCE; ID token signature/audience/issuer checked; links only verified emails | `social/tests.py` |
+| Passkeys | WebAuthn, user verification required, single-use challenges, sign-counter tracking | `passkeys/tests.py` |
 
 ## Known limitations
 
-- No two-factor authentication yet.
+- Passkey cryptography is verified by `py_webauthn`; the tests stub that call (no real authenticator in CI).
 - The database cache makes rate-limit counters slightly approximate under heavy concurrency; use `REDIS_URL` for exact counting at scale.
 - Render's free PostgreSQL plan has no backups (see `docs/RUNBOOK.md`).

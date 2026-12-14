@@ -40,6 +40,18 @@ services:
       # Raise to 31536000 once you've confirmed HTTPS works on your final domain.
       - key: DJANGO_SECURE_HSTS_SECONDS
         value: "3600"
+      # Encrypts 2FA secrets at rest. Separate from DJANGO_SECRET_KEY so rotating that key
+      # doesn't break every user's authenticator app.
+      - key: FIELD_ENCRYPTION_KEY
+        generateValue: true
+      # Passkeys default to the *.onrender.com hostname. If you add a custom domain, set
+      # WEBAUTHN_RP_ID=yourdomain.com and WEBAUTHN_ORIGIN=https://yourdomain.com.
+      # Google sign-in (optional): OAuth client from Google Cloud console; then switch it on
+      # at /manage/features/. Redirect URI: https://<host>/login/google/callback/
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
       # Error tracking: paste your Sentry DSN (free tier is fine). Empty = disabled.
       - key: SENTRY_DSN
         sync: false

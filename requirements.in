@@ -13,5 +13,12 @@ dj-database-url>=2.2
 python-dotenv>=1.0
 whitenoise>=6.7
 sentry-sdk>=2.0
+# Login feature modules
+pyotp>=2.9            # authenticator-app 2FA
+segno>=1.6            # QR codes for 2FA setup
+webauthn>=2.0         # passkeys
+requests>=2.32        # Google OAuth token exchange
+pyjwt[crypto]>=2.8    # verifying Google ID tokens (RS256)
+cryptography>=43      # encrypting 2FA secrets at rest
 # Production WSGI server (installs everywhere; only runs on Linux/macOS).
 gunicorn>=23.0

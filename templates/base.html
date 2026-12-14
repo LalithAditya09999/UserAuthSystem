@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
 
     <script src="{% static 'js/app.js' %}" defer></script>
+    {% block scripts %}{% endblock %}
 </head>
 <body>
 
@@ -23,7 +24,13 @@
         {% if user.is_authenticated %}
             {% if user.is_staff %}
                 <a class="nav-link" href="{% url 'users:manage' %}">Manage users</a>
+            {% endif %}
+            {% if user.is_superuser %}
+                <a class="nav-link" href="{% url 'manage_features' %}">Login features</a>
                 <a class="nav-link" href="{% url 'admin:index' %}">Admin</a>
+            {% endif %}
+            {% if features.totp or features.passkeys %}
+                <a class="nav-link" href="{% url 'security' %}">Security</a>
             {% endif %}
 
             <a class="nav-link" href="{% url 'profile' %}">{{ user.username }}</a>
@@ -34,7 +41,9 @@
             </form>
         {% else %}
             <a class="nav-link" href="{% url 'login' %}">Log in</a>
-            <a class="nav-link" href="{% url 'register' %}">Register</a>
+            {% if features.registration %}
+                <a class="nav-link" href="{% url 'register' %}">Register</a>
+            {% endif %}
         {% endif %}
     </div>
 </nav>

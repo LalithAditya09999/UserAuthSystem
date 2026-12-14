@@ -2,8 +2,29 @@
 
 ![CI](https://github.com/LalithAditya09999/UserAuthSystem/actions/workflows/ci.yml/badge.svg)
 
-Django + Django REST Framework + PostgreSQL. A full user lifecycle: registration with email
-verification, JWT login, password reset, profile management, soft deletes and staff administration.
+Django + Django REST Framework + PostgreSQL. A modular login system: the app owner picks which
+sign-in methods and security policies to offer, from passwords to passkeys, and every method goes
+through one hardened pipeline.
+
+## Pick your login features
+
+A superuser switches modules on or off at **`/manage/features/`** (or `GET /api/auth/features/` to read them).
+Switched-off modules vanish from every page and their API endpoints return 404.
+
+| Module | App | What users get |
+|---|---|---|
+| Password login | `accounts` | Username + password (with lockout, rate limits) |
+| Email sign-in | `magic_login` | Passwordless: emailed 6-digit code or one-click link |
+| Passkeys | `passkeys` | Fingerprint / Face ID / Windows Hello / security key (WebAuthn) |
+| Continue with Google | `social` | OpenID Connect sign-in; links to verified accounts |
+| Authenticator 2FA | `mfa` | TOTP codes + backup codes on top of any method except passkeys |
+| Require 2FA for staff | `mfa` | Staff must set up 2FA before using management pages/API |
+| Open registration | `accounts` | Self sign-up (off = invite/admin-created accounts only) |
+| Email verification | `accounts` | New accounts inactive until the emailed link is used |
+
+Every method ends in **`accounts/login_flow.py`**, which decides whether a second factor is needed and then
+creates the session or JWTs — so no method can skip 2FA, auditing, the lockout reset or `last_login`.
+Users manage their own 2FA and passkeys on the **Security** page (`/account/security/`).
 
 ## Features
 
@@ -15,16 +36,16 @@ verification, JWT login, password reset, profile management, soft deletes and st
 - **Soft deletes** (`django-safedelete`) — deleted users are hidden, can't log in, and can be restored.
 - **No account enumeration** — reset / resend endpoints answer the same for known and unknown emails.
 - **CSRF protection** on every HTML form; destructive actions are POST-only.
-- **Brute-force lockout** (django-axes): 5 failed logins per username+IP locks for 15 minutes � web, admin and API.
+- **Brute-force lockout** (django-axes): 5 failed logins per username+IP locks for 15 minutes — web, admin and API.
 - **Rate limits** on login, registration, password reset and verification emails (per IP and per email address),
   backed by a shared cache so they hold across workers; `X-Forwarded-For` is trusted only for known proxies.
-- **Session revocation** � password change/reset, deactivation and deletion log the user out of every device.
-- **Audit log** � append-only record of logins, failures, lockouts, password and admin changes (IP + request id).
-- **Least privilege** � only superusers can manage superusers or grant staff access.
+- **Session revocation** — password change/reset, deactivation and deletion log the user out of every device.
+- **Audit log** — append-only record of logins, failures, lockouts, password and admin changes (IP + request id).
+- **Least privilege** — only superusers can manage superusers or grant staff access.
 - **Strict Content Security Policy** (no inline scripts), HSTS, secure cookies and other security headers.
 - **Database-enforced** case-insensitive unique email and username.
-- **Operations** � `/healthz/`, JSON logs with request ids, optional Sentry error tracking.
-- **Supply chain** � hash-pinned lockfile, `pip-audit` in CI, Dependabot.
+- **Operations** — `/healthz/`, JSON logs with request ids, optional Sentry error tracking.
+- **Supply chain** — hash-pinned lockfile, `pip-audit` in CI, Dependabot.
 - **OpenAPI docs** — Swagger UI at `/api/docs/`, ReDoc at `/api/redoc/`.
 - **CI** — lint, migration check, deploy checklist, schema validation and tests against PostgreSQL on every push.
 
@@ -37,7 +58,14 @@ Interactive docs: **`/api/docs/`** (log in via `/api/auth/login/`, click *Author
 | POST | `/api/auth/register/` | anyone | Create account (inactive) + send verification email |
 | POST | `/api/auth/verify-email/` | anyone | `uid` + `token` from the email → activate account |
 | POST | `/api/auth/verify-email/resend/` | anyone | Send a new verification link |
-| POST | `/api/auth/login/` | anyone | `username` + `password` → `access` + `refresh` |
+| GET | `/api/auth/features/` | anyone | Which login modules are on |
+| POST | `/api/auth/login/` | anyone | `username` + `password` → tokens, or `mfa_required` + `mfa_token` |
+| POST | `/api/auth/2fa/verify/` | anyone | `mfa_token` + `code` → tokens |
+| GET / POST | `/api/auth/2fa/`, `setup/`, `confirm/`, `disable/`, `backup-codes/` | logged in | Manage authenticator 2FA |
+| POST | `/api/auth/email-login/` → `/verify/` | anyone | Email a code, then exchange `email`+`code` (or link `token`) |
+| POST | `/api/auth/google/` | anyone | Google `id_token` → tokens (or 2FA challenge) |
+| POST | `/api/auth/passkeys/login/options/` → `/login/` | anyone | Passkey sign-in → tokens |
+| GET / POST / DELETE | `/api/auth/passkeys/`, `register/options/`, `register/`, `{id}/` | logged in | Manage passkeys |
 | POST | `/api/auth/refresh/` | anyone | `refresh` → new tokens (old refresh is blacklisted) |
 | POST | `/api/auth/logout/` | logged in | Blacklist a `refresh` token |
 | POST | `/api/auth/password-reset/` | anyone | Email a password-reset link |
@@ -100,7 +128,7 @@ backups, unlocking users and rotating secrets.
 4. Create an admin: service → **Shell** → `python manage.py createsuperuser`.
 
 `DJANGO_SECRET_KEY` is generated by Render, and the `*.onrender.com` hostname is trusted automatically.
-**Note:** Render's free PostgreSQL has no backups and expires after 30 days � use a paid database
+**Note:** Render's free PostgreSQL has no backups and expires after 30 days — use a paid database
 before real users (see the runbook). Optional: set `SENTRY_DSN` for error alerts.
 
 For other hosts: set the variables from `.env.example` (`DJANGO_DEBUG=False`, `DJANGO_SECRET_KEY`,

@@ -1,0 +1,11 @@
+{% autoescape off %}Hi {{ user.username }},
+
+Your sign-in code is: {{ code }}
+
+Or open this link to sign in:
+
+{{ link }}
+
+The code and link work once and expire in {{ minutes }} minutes.
+If you didn't try to sign in, you can ignore this email — your account is safe.
+{% endautoescape %}

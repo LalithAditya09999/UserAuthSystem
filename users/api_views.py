@@ -7,10 +7,18 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from accounts import services
+from mfa.services import staff_needs_mfa
 
 from .serializers import AdminUserSerializer
 
 User = get_user_model()
+
+
+class StaffWithRequiredMfa(permissions.IsAdminUser):
+    message = "Two-factor authentication is required for staff. Set it up first."
+
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) and not staff_needs_mfa(request.user)
 
 
 @extend_schema(tags=["user management (staff)"])
@@ -34,7 +42,7 @@ class UserViewSet(viewsets.ModelViewSet):
     """
 
     serializer_class = AdminUserSerializer
-    permission_classes = [permissions.IsAdminUser]
+    permission_classes = [StaffWithRequiredMfa]
 
     def get_queryset(self):
         if self.action in ("deleted", "restore"):

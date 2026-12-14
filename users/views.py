@@ -1,15 +1,35 @@
+import functools
+
 from django.contrib import messages
-from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib.admin.views.decorators import staff_member_required as django_staff_member_required
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from accounts import services
+from mfa.services import staff_needs_mfa
 
 from .forms import ManageUserForm
 
 User = get_user_model()
+
+
+def staff_member_required(login_url):
+    """Staff only — and, if the owner requires it, staff who have set up 2FA."""
+
+    def decorator(view):
+        @django_staff_member_required(login_url=login_url)
+        @functools.wraps(view)
+        def wrapper(request, *args, **kwargs):
+            if staff_needs_mfa(request.user):
+                messages.warning(request, "Set up two-factor authentication to use the management pages.")
+                return redirect("mfa:manage")
+            return view(request, *args, **kwargs)
+
+        return wrapper
+
+    return decorator
 
 
 def _managed_user(request, id, manager=None):

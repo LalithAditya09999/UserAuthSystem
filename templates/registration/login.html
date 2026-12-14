@@ -1,23 +1,68 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Log in{% endblock %}
 
 {% block content %}
-<form class="col-md-5 mx-auto card p-4 shadow" method="post">
-    {% csrf_token %}
+<div class="col-md-5 mx-auto card p-4 shadow">
     <h2 class="brand text-center">Log in</h2>
     <hr>
 
-    {% include "_form_fields.html" %}
+    {% if features.passkeys %}
+        <button type="button" class="btn btn-dark btn-block"
+                data-passkey="login"
+                data-options-url="{% url 'passkeys:login_options' %}"
+                data-url="{% url 'passkeys:login' %}"
+                data-next="{{ next }}">
+            Sign in with a passkey
+        </button>
+        <div data-passkey-status></div>
+    {% endif %}
 
-    <input type="hidden" name="next" value="{{ next }}">
-    <button type="submit" class="btn btn-success btn-block">Log in</button>
+    {% if features.google %}
+        <a class="btn btn-outline-secondary btn-block mt-2" href="{% url 'social:google_start' %}{% if next %}?next={{ next|urlencode }}{% endif %}">
+            Continue with Google
+        </a>
+    {% endif %}
 
-    <p class="text-center mt-3 mb-1">No account? <a href="{% url 'register' %}">Register</a></p>
+    {% if features.magic_login %}
+        <a class="btn btn-outline-secondary btn-block mt-2" href="{% url 'magic_login:request' %}">
+            Email me a sign-in code
+        </a>
+    {% endif %}
+
+    {% if features.password_login %}
+        {% if features.passkeys or features.google or features.magic_login %}
+            <div class="divider my-3"><span>or use your password</span></div>
+        {% endif %}
+
+        <form method="post">
+            {% csrf_token %}
+
+            {% include "_form_fields.html" %}
+
+            <input type="hidden" name="next" value="{{ next }}">
+            <button type="submit" class="btn btn-success btn-block">Log in</button>
+        </form>
+    {% endif %}
+
+    {% if features.registration %}
+        <p class="text-center mt-3 mb-1">No account? <a href="{% url 'register' %}">Register</a></p>
+    {% endif %}
+
     <p class="text-center small mb-0">
-        <a href="{% url 'password_reset' %}">Forgot password?</a>
-        ·
-        <a href="{% url 'resend_verification' %}">Resend verification email</a>
+        {% if features.password_login %}
+            <a href="{% url 'password_reset' %}">Forgot password?</a>
+        {% endif %}
+        {% if features.email_verification %}
+            · <a href="{% url 'resend_verification' %}">Resend verification email</a>
+        {% endif %}
     </p>
-</form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+    {% if features.passkeys %}
+        <script src="{% static 'js/passkeys.js' %}" defer></script>
+    {% endif %}
 {% endblock %}

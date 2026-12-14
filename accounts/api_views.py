@@ -6,14 +6,18 @@ from rest_framework import generics, permissions, serializers, status
 from rest_framework.response import Response
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from rest_framework_simplejwt.views import TokenRefreshView
 
-from . import emails, services
+from features.registry import feature_permission
+
+from . import emails, login_flow, services
+from .api_mixins import PublicAuthEndpoint
 from .audit import Action
 from .serializers import (
     ChangePasswordSerializer,
     DetailSerializer,
     EmailSerializer,
+    LoginResponseSerializer,
     LoginSerializer,
     LogoutSerializer,
     PasswordResetConfirmSerializer,
@@ -29,10 +33,10 @@ EMAIL_SENT_IF_EXISTS = "If an account matches that email, a message has been sen
 
 @extend_schema(tags=["auth"], responses={201: RegisterResponseSerializer})
 class RegisterView(generics.CreateAPIView):
-    """Create an account. It stays inactive until the emailed verification link is used."""
+    """Create an account. With email verification on, it stays inactive until the emailed link is used."""
 
     serializer_class = RegisterSerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [feature_permission("registration")]
     throttle_scope = "auth"
 
     def create(self, request, *args, **kwargs):
@@ -41,19 +45,30 @@ class RegisterView(generics.CreateAPIView):
         user = serializer.save()  # services.register_user: saves inactive, audits, emails the link
         return Response(
             {
-                "detail": "Account created. Check your email to verify your address before logging in.",
+                "detail": (
+                    "Account created. You can now log in."
+                    if user.is_active
+                    else "Account created. Check your email to verify your address before logging in."
+                ),
                 "user": UserSerializer(user).data,
             },
             status=status.HTTP_201_CREATED,
         )
 
 
-@extend_schema(tags=["auth"])
-class LoginView(TokenObtainPairView):
-    """Username + password -> access + refresh tokens."""
+@extend_schema(tags=["auth"], responses={200: LoginResponseSerializer})
+class LoginView(PublicAuthEndpoint, generics.GenericAPIView):
+    """Username + password -> access + refresh tokens, or a 2FA challenge if the account uses 2FA."""
 
     serializer_class = LoginSerializer
+    permission_classes = [feature_permission("password_login")]
     throttle_scope = "auth"
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.validated_data["user"]
+        return Response(login_flow.api_login(request, user, login_flow.PASSWORD))
 
 
 @extend_schema(tags=["auth"])

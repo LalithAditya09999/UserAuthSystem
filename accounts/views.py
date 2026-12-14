@@ -2,14 +2,17 @@ from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
+from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_POST
 
-from . import services
+from features.registry import feature_required, is_enabled
+
+from . import login_flow, services
 from .audit import Action
-from .forms import EmailForm, ProfileForm, RegisterForm
+from .forms import EmailForm, LoginForm, ProfileForm, RegisterForm
 from .security import ratelimit_view
 
 HOUR = 60 * 60
@@ -22,6 +25,23 @@ def home(request):
     return redirect("profile")
 
 
+class LoginView(auth_views.LoginView):
+    """The login page. Shows only the sign-in methods the app owner has switched on;
+    password logins go through accounts.login_flow (2FA, audit)."""
+
+    authentication_form = LoginForm
+    redirect_authenticated_user = True
+
+    def post(self, request, *args, **kwargs):
+        if not is_enabled("password_login"):
+            raise Http404("Password login is not enabled")
+        return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        return login_flow.web_login(self.request, form.get_user(), login_flow.PASSWORD, self.get_redirect_url())
+
+
+@feature_required("registration")
 @ratelimit_view("web-register", limit=10, period_seconds=HOUR)
 def register(request):
     if request.user.is_authenticated:
@@ -29,6 +49,9 @@ def register(request):
     form = RegisterForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = services.register_user(request, form.save(commit=False))
+        if user.is_active:
+            messages.success(request, "Account created. You can now log in.")
+            return redirect("login")
         return render(request, "accounts/check_email.html", {"email": user.email, "purpose": "verify"})
     return render(request, "accounts/register.html", {"form": form})
 
@@ -65,6 +88,21 @@ def profile(request):
         messages.success(request, "Profile updated.")
         return redirect("profile")
     return render(request, "accounts/profile.html", {"form": form})
+
+
+@login_required
+def security(request):
+    """Hub for the user's sign-in methods (2FA, passkeys, linked Google account)."""
+    from mfa.services import has_totp, remaining_backup_codes
+
+    user = request.user
+    context = {
+        "has_totp": has_totp(user),
+        "backup_codes_remaining": remaining_backup_codes(user),
+        "passkey_count": user.passkeys.count(),
+        "google_linked": user.social_accounts.filter(provider="google").exists(),
+    }
+    return render(request, "accounts/security.html", context)
 
 
 @login_required
