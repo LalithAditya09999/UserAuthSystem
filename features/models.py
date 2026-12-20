@@ -4,10 +4,12 @@ from django.db import models
 
 
 class SiteFeatures(models.Model):
-    """The app owner's switchboard: which login features this deployment offers.
+    """An app owner's switchboard: which login features their app (tenant) offers.
 
-    A single row (pk=1). Read it through `features.registry`, which caches it.
+    One row per tenant. Read it through `features.registry`, which caches it.
     """
+
+    tenant = models.OneToOneField("tenants.Tenant", on_delete=models.CASCADE, related_name="features")
 
     # Ways to sign in
     password_login = models.BooleanField(
@@ -41,14 +43,10 @@ class SiteFeatures(models.Model):
     )
 
     class Meta:
-        verbose_name = verbose_name_plural = "site features"
+        verbose_name = verbose_name_plural = "login features"
 
     def __str__(self):
-        return "Site features"
-
-    def save(self, *args, **kwargs):
-        self.pk = 1
-        super().save(*args, **kwargs)
+        return f"Login features of {self.tenant}"
 
     def clean(self):
         errors = {}

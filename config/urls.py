@@ -3,9 +3,11 @@ from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerSplitView
 
+from accounts.jwt_keys import jwks_view
 from features.views import feature_list, manage_features
 from mfa.views import challenge as mfa_challenge
 from social.api_views import GoogleLoginView
+from tenants.views import enter as enter_tenant
 
 from .views import healthz
 
@@ -15,6 +17,8 @@ docs_csp = csp_update({"style-src": ["'unsafe-inline'"]})
 
 urlpatterns = [
     path("healthz/", healthz, name="healthz"),
+    path(".well-known/jwks.json", jwks_view, name="jwks"),
+    path("t/<slug:slug>/", enter_tenant, name="enter_tenant"),
     path("admin/", admin.site.urls),
     # API docs (split view = no inline script, so it works under our Content Security Policy)
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}App not found{% endblock %}
+
+{% block content %}
+<div class="col-md-6 mx-auto card p-4 shadow text-center">
+    <h2 class="text-danger">App not found</h2>
+    <hr>
+    <p class="mb-0">There's no active app called “{{ slug }}” on this sign-in service. Check the link you were given.</p>
+</div>
+{% endblock %}

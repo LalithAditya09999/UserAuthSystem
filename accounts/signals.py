@@ -46,4 +46,5 @@ def on_login_failed(sender, credentials, request=None, **kwargs):
 
 @receiver(user_locked_out)
 def on_locked_out(sender, request, username=None, ip_address=None, **kwargs):
-    record(Action.LOCKED_OUT, request=request, target=_user_by_username(username), username=username or "")
+    username = (username or "").split(":", 1)[-1]  # drop the tenant prefix from axes_username
+    record(Action.LOCKED_OUT, request=request, target=_user_by_username(username), username=username)

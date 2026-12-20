@@ -16,10 +16,11 @@ from django.core import signing
 from django.core.cache import cache
 from django.shortcuts import redirect, resolve_url
 from django.utils.http import url_has_allowed_host_and_scheme
-from rest_framework_simplejwt.tokens import RefreshToken
 
 from features.registry import is_enabled
 from mfa import services as mfa
+
+from .jwt_keys import tokens_for
 
 User = get_user_model()
 
@@ -154,7 +155,7 @@ def complete_api_challenge(request, mfa_token, code):
 def issue_tokens(request, user, method, used_mfa):
     request.login_method = method
     request.login_mfa = used_mfa
-    refresh = RefreshToken.for_user(user)
+    refresh = tokens_for(user)
     # SimpleJWT doesn't send Django's login signal; sending it resets the axes failure count,
     # updates last_login and writes the audit entry, exactly like a web login.
     user_logged_in.send(sender=user.__class__, request=request, user=user)

@@ -40,6 +40,15 @@ services:
       # Raise to 31536000 once you've confirmed HTTPS works on your final domain.
       - key: DJANGO_SECURE_HSTS_SECONDS
         value: "3600"
+      # Seed of the Ed25519 key that signs JWTs (apps verify with /.well-known/jwks.json).
+      # Changing it logs everyone out of the API.
+      - key: JWT_SIGNING_SEED
+        generateValue: true
+      - key: JWT_ISSUER
+        value: user-auth-system
+      # Optional: serve apps on subdomains (clinician.<domain>) once you have a wildcard domain.
+      - key: TENANT_BASE_DOMAIN
+        sync: false
       # Encrypts 2FA secrets at rest. Separate from DJANGO_SECRET_KEY so rotating that key
       # doesn't break every user's authenticator app.
       - key: FIELD_ENCRYPTION_KEY

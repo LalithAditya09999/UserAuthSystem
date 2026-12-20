@@ -7,8 +7,8 @@ from .models import AuditEvent, User
 
 @admin.register(User)
 class UserAdmin(DjangoUserAdmin):
-    list_display = ("username", "email", "email_verified", "gender", "phone_number", "is_staff", "is_active", "deleted")
-    list_filter = ("is_staff", "is_active", "email_verified", "gender")
+    list_display = ("username", "email", "tenant", "email_verified", "is_staff", "is_active", "deleted")
+    list_filter = ("tenant", "is_staff", "is_active", "email_verified", "gender")
     search_fields = ("username", "email", "first_name", "last_name", "phone_number")
     ordering = ("-last_updated",)
     readonly_fields = ("id", "last_login", "date_joined", "last_updated", "password_changed_at", "deleted")
@@ -23,13 +23,14 @@ class UserAdmin(DjangoUserAdmin):
         ),
     )
     add_fieldsets = (
-        (None, {"classes": ("wide",), "fields": ("username", "email", "password1", "password2")}),
+        (None, {"classes": ("wide",), "fields": ("tenant", "username", "email", "password1", "password2")}),
     )
     actions = ["restore_users"]
 
     def get_queryset(self, request):
-        # Show soft-deleted users too, so they can be inspected and restored.
-        return User.all_objects.all()
+        # The Django admin is for the platform team only (config.admin): every tenant,
+        # soft-deleted users included, so they can be inspected and restored.
+        return User.platform_objects.select_related("tenant")
 
     @admin.action(description="Restore selected soft-deleted users")
     def restore_users(self, request, queryset):
@@ -44,8 +45,8 @@ class UserAdmin(DjangoUserAdmin):
 class AuditEventAdmin(admin.ModelAdmin):
     """Read-only: audit events can be viewed and filtered, never edited or deleted here."""
 
-    list_display = ("created_at", "action", "actor", "target", "ip_address", "request_id")
-    list_filter = ("action",)
+    list_display = ("created_at", "tenant", "action", "actor", "target", "ip_address", "request_id")
+    list_filter = ("tenant", "action")
     search_fields = ("actor__username", "target__username", "target__email", "ip_address", "request_id")
     date_hierarchy = "created_at"
     list_select_related = ("actor", "target")

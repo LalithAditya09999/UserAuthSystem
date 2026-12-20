@@ -8,10 +8,8 @@ from .registry import clear_cache
 @admin.register(SiteFeatures)
 class SiteFeaturesAdmin(admin.ModelAdmin):
     form = SiteFeaturesForm
+    list_display = ("tenant", "password_login", "magic_login", "passkeys", "google", "totp", "updated_at")
     readonly_fields = ("updated_at", "updated_by")
-
-    def has_add_permission(self, request):
-        return not SiteFeatures.objects.exists()
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -19,4 +17,4 @@ class SiteFeaturesAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         obj.updated_by = request.user
         super().save_model(request, obj, form, change)
-        clear_cache()
+        clear_cache(obj.tenant)

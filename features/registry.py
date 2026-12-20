@@ -6,9 +6,10 @@ from django.core.cache import cache
 from django.http import Http404
 from rest_framework.permissions import BasePermission
 
+from tenants.context import current_or_platform_tenant
+
 from .models import SiteFeatures
 
-CACHE_KEY = "site-features:v1"
 CACHE_SECONDS = 30
 
 FEATURE_NAMES = [
@@ -17,13 +18,24 @@ FEATURE_NAMES = [
 ]
 
 
+def _cache_key(tenant):
+    return f"features:v2:{tenant.pk}"
+
+
+def for_tenant(tenant):
+    """The SiteFeatures row of a tenant, created with defaults on first use."""
+    row, _ = SiteFeatures.objects.get_or_create(tenant=tenant)
+    return row
+
+
 def current():
-    """All feature flags as a dict. Cached briefly; saving the settings clears the cache."""
-    flags = cache.get(CACHE_KEY)
+    """The current app's feature flags as a dict. Cached briefly; saving the settings clears the cache."""
+    tenant = current_or_platform_tenant()
+    flags = cache.get(_cache_key(tenant))
     if flags is None:
-        row, _ = SiteFeatures.objects.get_or_create(pk=1)
+        row = for_tenant(tenant)
         flags = {name: getattr(row, name) for name in FEATURE_NAMES}
-        cache.set(CACHE_KEY, flags, CACHE_SECONDS)
+        cache.set(_cache_key(tenant), flags, CACHE_SECONDS)
     return flags
 
 
@@ -33,8 +45,8 @@ def is_enabled(name):
     return current()[name]
 
 
-def clear_cache():
-    cache.delete(CACHE_KEY)
+def clear_cache(tenant=None):
+    cache.delete(_cache_key(tenant or current_or_platform_tenant()))
 
 
 def feature_required(name):

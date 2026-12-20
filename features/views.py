@@ -10,21 +10,20 @@ from rest_framework.response import Response
 from accounts.audit import Action, record
 
 from .forms import SiteFeaturesForm
-from .models import SiteFeatures
-from .registry import FEATURE_NAMES, clear_cache, current
+from .registry import FEATURE_NAMES, clear_cache, current, for_tenant
 
 
 @user_passes_test(lambda user: user.is_active and user.is_superuser, login_url="login")
 def manage_features(request):
     """The app owner's switchboard. Superusers only."""
-    instance, _ = SiteFeatures.objects.get_or_create(pk=1)
+    instance = for_tenant(request.tenant)
     form = SiteFeaturesForm(request.POST or None, instance=instance)
     if request.method == "POST" and form.is_valid():
         changed = {name: form.cleaned_data[name] for name in form.changed_data}
         features = form.save(commit=False)
         features.updated_by = request.user
         features.save()
-        clear_cache()
+        clear_cache(request.tenant)
         if changed:
             record(Action.FEATURES_CHANGED, request=request, changes=changed)
         messages.success(request, "Login features updated.")

@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from accounts.audit import Action, record
 from features.registry import is_enabled
+from tenants.context import current_pool_tenant
 
 from .models import SocialAccount
 
@@ -32,7 +33,8 @@ def user_for_google(request, claims):
     sub, email = claims["sub"], (claims.get("email") or "").lower()
     google_verified = bool(claims.get("email_verified"))
 
-    link = SocialAccount.objects.select_related("user").filter(provider="google", uid=sub).first()
+    tenant = current_pool_tenant()  # Google links live in the user pool, like the accounts
+    link = SocialAccount.objects.select_related("user").filter(tenant=tenant, provider="google", uid=sub).first()
     if link is not None:
         user = link.user
         if not user.is_active or user.deleted is not None:
@@ -67,7 +69,9 @@ def user_for_google(request, claims):
         user.save()
         record(Action.REGISTERED, request=request, actor=user, target=user, via="google")
 
-    SocialAccount.objects.create(user=user, provider="google", uid=sub, email=email, last_login_at=timezone.now())
+    SocialAccount.objects.create(
+        tenant=tenant, user=user, provider="google", uid=sub, email=email, last_login_at=timezone.now()
+    )
     record(Action.SOCIAL_LINKED, request=request, target=user, provider="google")
     return user
 

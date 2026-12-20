@@ -14,6 +14,8 @@ import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
+from config import signing_keys
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
@@ -48,6 +50,13 @@ if RENDER_EXTERNAL_HOSTNAME:
     ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
     CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_EXTERNAL_HOSTNAME}")
 
+# Multi-tenancy: each app (tenant) has its own user pool. With TENANT_BASE_DOMAIN set,
+# clinician.<base> serves the "clinician" app. Otherwise use the X-Tenant header (API)
+# or the hosted-login link /t/<slug>/ (web).
+TENANT_BASE_DOMAIN = os.environ.get("TENANT_BASE_DOMAIN", "").lower()
+if TENANT_BASE_DOMAIN:
+    ALLOWED_HOSTS.append(f".{TENANT_BASE_DOMAIN}")
+
 # How many reverse proxies (load balancers) sit in front of the app and append to
 # X-Forwarded-For. 0 = trust only REMOTE_ADDR (local dev). Render: 1.
 # Used for rate limiting, lockouts and audit logs; see accounts.security.client_ip.
@@ -59,7 +68,7 @@ TRUSTED_PROXY_COUNT = int(os.environ.get("TRUSTED_PROXY_COUNT", "0"))
 # ---------------------------------------------------------------------------
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "config.apps.PlatformAdminConfig",  # django.contrib.admin, limited to the platform tenant
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -76,6 +85,7 @@ INSTALLED_APPS = [
     "axes",
     "csp",
     # Local
+    "tenants",
     "accounts",
     "users",
     # Login feature modules (each can be switched on/off by the app owner at /manage/features/)
@@ -93,6 +103,8 @@ MIDDLEWARE = [
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "csp.middleware.CSPMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    # After sessions, before authentication: the logged-in user is looked up inside the right app.
+    "tenants.middleware.TenantMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -186,6 +198,9 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "home"
 LOGOUT_REDIRECT_URL = "login"
 
+# Usernames are unique per tenant (a database constraint), not globally.
+SILENCED_SYSTEM_CHECKS = ["auth.W004"]
+
 AUTHENTICATION_BACKENDS = [
     # Must be first: refuses locked-out username+IP pairs before the password is even checked.
     "axes.backends.AxesStandaloneBackend",
@@ -202,7 +217,9 @@ AXES_RESET_ON_SUCCESS = True
 AXES_CLIENT_IP_CALLABLE = "accounts.security.client_ip"
 AXES_HTTP_RESPONSE_CODE = 429
 AXES_LOCKOUT_TEMPLATE = "accounts/locked_out.html"
-AXES_DISABLE_ACCESS_LOG = True  # our AuditEvent table is the access log
+AXES_DISABLE_ACCESS_LOG = True
+# Lockouts are per tenant too: "alice" failing in one app doesn't lock "alice" of another.
+AXES_USERNAME_CALLABLE = "accounts.security.axes_username"  # our AuditEvent table is the access log
 AXES_VERBOSE = False
 
 
@@ -212,7 +229,7 @@ AXES_VERBOSE = False
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "accounts.jwt_keys.TenantJWTAuthentication",
         "rest_framework.authentication.SessionAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
@@ -233,6 +250,12 @@ REST_FRAMEWORK = {
     "NUM_PROXIES": TRUSTED_PROXY_COUNT,
 }
 
+# Tokens are signed with an Ed25519 private key that only this service holds; connected apps
+# verify them with the public key at /.well-known/jwks.json. JWT_SIGNING_SEED should be its
+# own random value (without it the key is derived from DJANGO_SECRET_KEY).
+JWT_SIGNING_SEED = os.environ.get("JWT_SIGNING_SEED", "")
+_JWT_PRIVATE_PEM, _JWT_PUBLIC_PEM, JWT_KEY_ID = signing_keys.derive(JWT_SIGNING_SEED or f"jwt-signing:{SECRET_KEY}")
+
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=int(os.environ.get("JWT_ACCESS_MINUTES", "15"))),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=int(os.environ.get("JWT_REFRESH_DAYS", "7"))),
@@ -241,6 +264,10 @@ SIMPLE_JWT = {
     # last_login is updated by Django's user_logged_in signal, which LoginSerializer sends.
     "UPDATE_LAST_LOGIN": False,
     "AUTH_HEADER_TYPES": ("Bearer",),
+    "ALGORITHM": "EdDSA",
+    "SIGNING_KEY": _JWT_PRIVATE_PEM,
+    "VERIFYING_KEY": _JWT_PUBLIC_PEM,
+    "ISSUER": os.environ.get("JWT_ISSUER", "user-auth-system"),
 }
 
 SPECTACULAR_SETTINGS = {

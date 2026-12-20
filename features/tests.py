@@ -6,21 +6,22 @@ from django.urls import reverse
 from rest_framework.test import APITestCase
 
 from accounts.models import AuditEvent
+from tenants.context import platform_tenant
 
-from .models import SiteFeatures
-from .registry import clear_cache, is_enabled
+from .registry import clear_cache, for_tenant, is_enabled
 
 User = get_user_model()
 PASSWORD = "Str0ng-Passw0rd!"
 
 
-def set_features(**flags):
+def set_features(tenant=None, **flags):
     """Switch features on/off for a test (what the owner does on /manage/features/)."""
-    row, _ = SiteFeatures.objects.get_or_create(pk=1)
+    tenant = tenant or platform_tenant()
+    row = for_tenant(tenant)
     for name, value in flags.items():
         setattr(row, name, value)
     row.save()
-    clear_cache()
+    clear_cache(tenant)
 
 
 class DefaultsTests(APITestCase):

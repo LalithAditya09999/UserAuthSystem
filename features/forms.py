@@ -6,7 +6,7 @@ from .models import SiteFeatures
 class SiteFeaturesForm(forms.ModelForm):
     class Meta:
         model = SiteFeatures
-        fields = [
+        fields = [  # the tenant is fixed: the page edits the current app's row
             "password_login", "magic_login", "passkeys", "google",
             "registration", "email_verification", "totp", "totp_required_for_staff",
         ]

@@ -11,6 +11,8 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
+from tenants.links import absolute_link, entry_prefix
+
 from .tokens import email_verification_token
 
 User = get_user_model()
@@ -36,7 +38,7 @@ def user_from_uid(uidb64):
 
 def send_verification_email(request, user):
     token = email_verification_token.make_token(user)
-    verify_url = request.build_absolute_uri(reverse("verify_email", args=[encode_uid(user), token]))
+    verify_url = absolute_link(request, reverse("verify_email", args=[encode_uid(user), token]))
     context = {"user": user, "verify_url": verify_url}
     subject = render_to_string("emails/verify_email_subject.txt", context).strip()
     body = render_to_string("emails/verify_email.txt", context)
@@ -83,6 +85,7 @@ def send_password_reset_email(request, email):
             use_https=request.is_secure(),
             subject_template_name=PASSWORD_RESET_SUBJECT_TEMPLATE,
             email_template_name=PASSWORD_RESET_EMAIL_TEMPLATE,
+            extra_email_context={"tenant_entry": entry_prefix(request)},
         )
 
 

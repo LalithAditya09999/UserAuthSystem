@@ -145,7 +145,12 @@ def authenticate(credential, token):
     """The user who owns this (verified) passkey assertion. Raises PasskeyError."""
     challenge = _redeem_challenge(token, LOGIN)
     credential_id = (credential or {}).get("id") or ""
-    passkey = Passkey.objects.select_for_update().filter(credential_id=credential_id).first()
+    # Only passkeys of the current app's users (User.objects is tenant-scoped).
+    passkey = (
+        Passkey.objects.select_for_update()
+        .filter(credential_id=credential_id, user__in=User.objects.all())
+        .first()
+    )
     if passkey is None:
         raise PasskeyError("This passkey isn't registered here.")
     try:

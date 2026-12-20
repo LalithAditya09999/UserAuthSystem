@@ -16,6 +16,7 @@ from accounts.audit import Action, record
 from accounts.crypto import keyed_hash, same
 from accounts.security import is_rate_limited
 from accounts.services import EMAIL_WINDOW_SECONDS, EMAILS_PER_ADDRESS
+from tenants.links import absolute_link
 
 from .models import EmailLoginCode
 
@@ -55,7 +56,7 @@ def request_sign_in(request, email):
     context = {
         "user": user,
         "code": code,
-        "link": request.build_absolute_uri(reverse("magic_login:confirm", args=[link_token])),
+        "link": absolute_link(request, reverse("magic_login:confirm", args=[link_token])),
         "minutes": int(CODE_LIFETIME.total_seconds() // 60),
     }
     send_mail(
@@ -86,7 +87,12 @@ def redeem_code(email, code):
     code = str(code or "").strip()
     login_code = (
         EmailLoginCode.objects.select_for_update()
-        .filter(user__email__iexact=email, used_at__isnull=True, expires_at__gt=timezone.now())
+        .filter(
+            user__in=_eligible_users(),  # tenant-scoped: a code for app A can't sign in to app B
+            user__email__iexact=email,
+            used_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        )
         .order_by("-created_at")
         .first()
     )

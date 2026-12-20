@@ -8,6 +8,8 @@ from django.conf import settings
 from django.core.cache import cache
 from django.shortcuts import render
 
+from tenants.context import current_pool_id
+
 
 def client_ip(request):
     """The caller's IP, trusting X-Forwarded-For only for the configured number of proxies.
@@ -35,7 +37,8 @@ def is_rate_limited(scope, identity, limit, period_seconds):
 
     Uses the shared cache (database or Redis), so limits hold across workers and restarts.
     """
-    digest = hashlib.sha256(f"{identity}".lower().encode()).hexdigest()
+    # Per user pool: one app's traffic can't use up another pool's limits.
+    digest = hashlib.sha256(f"{current_pool_id()}:{identity}".lower().encode()).hexdigest()
     key = f"ratelimit:{scope}:{digest}"
     cache.add(key, 0, timeout=period_seconds)
     try:
@@ -61,3 +64,11 @@ def ratelimit_view(scope, limit, period_seconds, methods=("POST",)):
         return wrapper
 
     return decorator
+
+
+def axes_username(request, credentials):
+    """The username django-axes locks out, namespaced by user pool ("<pool id>:<username>")."""
+    username = (credentials or {}).get("username")
+    if username is None and request is not None:
+        username = request.POST.get("username", "")
+    return f"{current_pool_id()}:{username or ''}"

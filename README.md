@@ -6,6 +6,25 @@ Django + Django REST Framework + PostgreSQL. A modular login system: the app own
 sign-in methods and security policies to offer, from passwords to passkeys, and every method goes
 through one hardened pipeline.
 
+## One service, many apps
+
+Every app that signs in through this service is a **tenant** with its own login features. Each app chooses:
+
+| Mode | What it means | Create it |
+|---|---|---|
+| **Own user pool** | Completely separate accounts: the same email in two apps is two unrelated users | `python manage.py create_tenant clinician "Clinician" --owner-email boss@example.com` |
+| **Shared pool (SSO)** | Uses another app's accounts: one login works in all of them, and a browser session carries over | `python manage.py create_tenant booking "Booking" --share-users-with clinician` |
+
+How a request picks its app: subdomain (`clinician.<TENANT_BASE_DOMAIN>`), the `X-Tenant: clinician` header
+(API clients), or the hosted-login link **`/t/clinician/`** (web). Emailed links include the app, so they work
+in a fresh browser. Isolation is enforced in one place — the user managers filter every query by the
+current app's pool — and tested by switching it off and watching the tests fail.
+
+**Tokens apps can verify themselves.** JWTs are signed with Ed25519 (`alg: EdDSA`, with a `kid`); the public key is
+at **`/.well-known/jwks.json`**. Claims include `tid` (the user pool) and `app` (where the token was issued).
+A token is only accepted by apps using the same pool. The Django admin is limited to the platform team;
+each app's owner manages its own users at `/manage/` and features at `/manage/features/`.
+
 ## Pick your login features
 
 A superuser switches modules on or off at **`/manage/features/`** (or `GET /api/auth/features/` to read them).

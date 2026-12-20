@@ -13,6 +13,7 @@ from features.registry import feature_permission
 from . import emails, login_flow, services
 from .api_mixins import PublicAuthEndpoint
 from .audit import Action
+from .jwt_keys import tokens_for
 from .serializers import (
     ChangePasswordSerializer,
     DetailSerializer,
@@ -133,7 +134,7 @@ class ChangePasswordView(generics.GenericAPIView):
             request, request.user, serializer.validated_data["new_password"], action=Action.PASSWORD_CHANGED
         )
         update_session_auth_hash(request, request.user)
-        refresh = RefreshToken.for_user(request.user)
+        refresh = tokens_for(request.user)
         return Response(
             {
                 "detail": "Password updated. Other sessions have been logged out.",

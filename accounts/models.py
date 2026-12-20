@@ -2,25 +2,47 @@ import uuid
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, UserManager
+from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils import timezone
-from safedelete.managers import SafeDeleteManager
+from safedelete.managers import SafeDeleteAllManager, SafeDeleteDeletedManager, SafeDeleteManager
 from safedelete.models import SOFT_DELETE, SafeDeleteModel
 
+from tenants.context import current_pool_id, current_pool_tenant
 
-class SafeDeleteUserManager(SafeDeleteManager, UserManager):
-    """Django's UserManager (create_user, get_by_natural_key, ...) that hides soft-deleted users.
 
-    Because this is the default manager, soft-deleted users cannot log in
-    (session or JWT) and never appear in normal queries.
-    Use `User.all_objects` / `User.deleted_objects` to reach them.
+class TenantScopedMixin:
+    """Scope every query to the current request's tenant (see tenants.context).
+
+    This is what isolates the per-app user pools: login, JWT and session lookups, password
+    resets, uniqueness checks… all go through these managers, so a user of app A simply
+    doesn't exist while serving app B. Outside a request (no tenant set) queries are unscoped.
     """
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        pool_id = current_pool_id()
+        return queryset.filter(tenant_id=pool_id) if pool_id is not None else queryset
+
+
+class SafeDeleteUserManager(TenantScopedMixin, SafeDeleteManager, UserManager):
+    """Django's UserManager (create_user, get_by_natural_key, ...), scoped to the current tenant,
+    hiding soft-deleted users (so they can't log in). `User.all_objects` / `deleted_objects`
+    reach deleted users; `User.platform_objects` sees every tenant (platform admin only)."""
 
     def create_superuser(self, username, email=None, password=None, **extra_fields):
         extra_fields.setdefault("email_verified", True)
         return super().create_superuser(username, email, password, **extra_fields)
+
+
+class AllUsersManager(TenantScopedMixin, SafeDeleteAllManager):
+    pass
+
+
+class DeletedUsersManager(TenantScopedMixin, SafeDeleteDeletedManager):
+    pass
 
 
 phone_validator = RegexValidator(
@@ -41,7 +63,14 @@ class User(SafeDeleteModel, AbstractUser):
     _safedelete_policy = SOFT_DELETE
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    email = models.EmailField("email address", unique=True)
+    # The tenant owning the user pool this account lives in (apps may share one pool: single sign-on).
+    tenant = models.ForeignKey("tenants.Tenant", on_delete=models.PROTECT, related_name="users")
+    # Unique per tenant (see Meta.constraints), not globally: each app has its own user pool.
+    username = models.CharField(
+        "username", max_length=150, validators=[UnicodeUsernameValidator()],
+        help_text="Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only.",
+    )
+    email = models.EmailField("email address")
     # Self-registered users start inactive and become active once this is set via the emailed link.
     email_verified = models.BooleanField(default=False)
     gender = models.CharField(max_length=1, choices=Gender.choices, default=Gender.UNSPECIFIED)
@@ -51,6 +80,9 @@ class User(SafeDeleteModel, AbstractUser):
     last_updated = models.DateTimeField(auto_now=True)
 
     objects = SafeDeleteUserManager()
+    all_objects = AllUsersManager()
+    deleted_objects = DeletedUsersManager()
+    platform_objects = SafeDeleteAllManager()  # every tenant, incl. deleted: platform admin only
 
     REQUIRED_FIELDS = ["email"]
 
@@ -59,10 +91,11 @@ class User(SafeDeleteModel, AbstractUser):
         default_manager_name = "objects"
         ordering = ["-last_updated"]
         constraints = [
-            # Enforced by the database, so "Alice" / "alice" can't both exist even under a race,
-            # and soft-deleted rows still hold their email/username.
-            models.UniqueConstraint(Lower("email"), name="accounts_user_email_ci_unique"),
-            models.UniqueConstraint(Lower("username"), name="accounts_user_username_ci_unique"),
+            # Enforced by the database, per tenant: "Alice" / "alice" can't both exist in one app
+            # even under a race, soft-deleted rows still hold their email/username, and the same
+            # email can exist independently in two different apps.
+            models.UniqueConstraint("tenant", Lower("email"), name="accounts_user_tenant_email_ci_unique"),
+            models.UniqueConstraint("tenant", Lower("username"), name="accounts_user_tenant_username_ci_unique"),
         ]
         indexes = [
             models.Index(fields=["-last_updated"], name="accounts_user_updated_idx"),
@@ -75,6 +108,9 @@ class User(SafeDeleteModel, AbstractUser):
     def save(self, *args, **kwargs):
         if self.email:
             self.email = self.email.strip().lower()
+        if self.tenant_id is None:
+            # New users join the user pool of the current request's app (the platform's otherwise).
+            self.tenant = current_pool_tenant()
         super().save(*args, **kwargs)
 
     def set_password(self, raw_password):
@@ -115,6 +151,9 @@ class AuditEvent(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     created_at = models.DateTimeField(default=timezone.now, editable=False)
+    tenant = models.ForeignKey(
+        "tenants.Tenant", null=True, blank=True, on_delete=models.SET_NULL, related_name="audit_events"
+    )
     action = models.CharField(max_length=40, choices=Action.choices)
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
