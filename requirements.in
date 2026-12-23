@@ -1,6 +1,6 @@
 # Direct dependencies. Edit this file, then regenerate the lockfile:
 #   pip-compile --generate-hashes --strip-extras requirements.in
-Django>=5.2,<6.0
+Django>=6.1.4,<7.0
 djangorestframework>=3.16,<4.0
 djangorestframework-simplejwt>=5.5,<6.0
 drf-spectacular>=0.28
