@@ -27,11 +27,12 @@
             {% endif %}
             {% if user.is_superuser %}
                 <a class="nav-link" href="{% url 'manage_features' %}">Login features</a>
-                <a class="nav-link" href="{% url 'admin:index' %}">Admin</a>
+                <a class="nav-link" href="{% url 'connected_apps:manage' %}">Connected apps</a>
+                {% if request.tenant.is_platform %}
+                    <a class="nav-link" href="{% url 'admin:index' %}">Admin</a>
+                {% endif %}
             {% endif %}
-            {% if features.totp or features.passkeys %}
-                <a class="nav-link" href="{% url 'security' %}">Security</a>
-            {% endif %}
+            <a class="nav-link" href="{% url 'security' %}">Security</a>
 
             <a class="nav-link" href="{% url 'profile' %}">{{ user.username }}</a>
 

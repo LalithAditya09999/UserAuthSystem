@@ -148,6 +148,11 @@ class AuditEvent(models.Model):
         PASSKEY_ADDED = "passkey_added", "Passkey added"
         PASSKEY_REMOVED = "passkey_removed", "Passkey removed"
         SOCIAL_LINKED = "social_linked", "Social account linked"
+        APP_SIGN_IN = "app_sign_in", "Signed in to a connected app"
+        APP_DISCONNECTED = "app_disconnected", "Connected app disconnected (by user)"
+        APP_REGISTERED = "app_registered", "Connected app registered"
+        APP_UPDATED = "app_updated", "Connected app changed"
+        APP_REMOVED = "app_removed", "Connected app removed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     created_at = models.DateTimeField(default=timezone.now, editable=False)

@@ -57,6 +57,11 @@ TENANT_BASE_DOMAIN = os.environ.get("TENANT_BASE_DOMAIN", "").lower()
 if TENANT_BASE_DOMAIN:
     ALLOWED_HOSTS.append(f".{TENANT_BASE_DOMAIN}")
 
+# The address users see, e.g. https://auth.example.com (no trailing slash).
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+if not PUBLIC_BASE_URL and RENDER_EXTERNAL_HOSTNAME:
+    PUBLIC_BASE_URL = f"https://{RENDER_EXTERNAL_HOSTNAME}"
+
 # How many reverse proxies (load balancers) sit in front of the app and append to
 # X-Forwarded-For. 0 = trust only REMOTE_ADDR (local dev). Render: 1.
 # Used for rate limiting, lockouts and audit logs; see accounts.security.client_ip.
@@ -94,6 +99,9 @@ INSTALLED_APPS = [
     "mfa",
     "social",
     "passkeys",
+    # "Sign in with…" provider for connected apps. Our app first: its templates and model win.
+    "connected_apps",
+    "oauth2_provider",
 ]
 
 MIDDLEWARE = [
@@ -105,6 +113,7 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     # After sessions, before authentication: the logged-in user is looked up inside the right app.
     "tenants.middleware.TenantMiddleware",
+    "connected_apps.middleware.SignInRedirectMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -199,7 +208,12 @@ LOGIN_REDIRECT_URL = "home"
 LOGOUT_REDIRECT_URL = "login"
 
 # Usernames are unique per tenant (a database constraint), not globally.
-SILENCED_SYSTEM_CHECKS = ["auth.W004"]
+SILENCED_SYSTEM_CHECKS = [
+    "auth.W004",
+    # http:// redirect addresses: connected_apps.models.validate_redirect_uri accepts them only for
+    # localhost (RFC 8252), which this blanket check can't see.
+    "oauth2_provider.W008",
+]
 
 AUTHENTICATION_BACKENDS = [
     # Must be first: refuses locked-out username+IP pairs before the password is even checked.
@@ -268,6 +282,46 @@ SIMPLE_JWT = {
     "SIGNING_KEY": _JWT_PRIVATE_PEM,
     "VERIFYING_KEY": _JWT_PUBLIC_PEM,
     "ISSUER": os.environ.get("JWT_ISSUER", "user-auth-system"),
+}
+
+# ---------------------------------------------------------------------------
+# "Sign in with…" provider for connected apps (OAuth2 / OpenID Connect).
+# Authorization code + PKCE only; apps are registered by the owner at /manage/apps/.
+# ---------------------------------------------------------------------------
+
+OAUTH2_PROVIDER_APPLICATION_MODEL = "connected_apps.ConnectedApp"
+OAUTH2_PROVIDER = {
+    "OAUTH2_VALIDATOR_CLASS": "connected_apps.validators.TenantOAuth2Validator",
+    "OIDC_ENABLED": True,
+    # The issuer apps check in every ID token. Fix it with PUBLIC_BASE_URL (recommended in
+    # production); otherwise it follows the address the request came in on.
+    "OIDC_ISS_ENDPOINT": f"{PUBLIC_BASE_URL}/oauth" if PUBLIC_BASE_URL else "",
+    "OIDC_RP_INITIATED_LOGOUT_ENABLED": True,
+    "OIDC_RP_INITIATED_LOGOUT_ALWAYS_PROMPT": True,
+    "SCOPES": {
+        "openid": "Know who you are",
+        "profile": "See your name and username",
+        "email": "See your email address",
+        "phone": "See your phone number",
+    },
+    "DEFAULT_SCOPES": ["openid"],
+    "AUTHORIZATION_CODE_EXPIRE_SECONDS": 60,
+    "ACCESS_TOKEN_EXPIRE_SECONDS": 15 * 60,
+    "ID_TOKEN_EXPIRE_SECONDS": 15 * 60,
+    "REFRESH_TOKEN_EXPIRE_SECONDS": 30 * 24 * 60 * 60,
+    "ROTATE_REFRESH_TOKEN": True,
+    "REFRESH_TOKEN_REUSE_PROTECTION": True,  # a replayed refresh token kills the whole chain
+    "PKCE_REQUIRED": True,
+    # Current OAuth security best practice (RFC 9700), enforced instead of warned about.
+    "COMPLIANT_BCP_RFC9700_IMPLICIT_GRANT": True,
+    "COMPLIANT_BCP_RFC9700_PASSWORD_GRANT": True,
+    "COMPLIANT_BCP_RFC9700_PKCE_METHOD": True,
+    "COMPLIANT_BCP_RFC9700_PKCE_REQUIRED": True,
+    "COMPLIANT_BCP_RFC9700_ACCESS_TOKEN_TRANSPORT": True,
+    "COMPLIANT_BCP_RFC9700_AUTHZ_RESPONSE_ISS": True,
+    "COMPLIANT_BCP_RFC9700_TOKEN_STORAGE": True,  # tokens are stored hashed
+    "COMPLIANT_BCP_RFC9700_REFRESH_TOKEN": True,
+    "COMPLIANT_BCP_RFC9700_REDIRECT_URI_MATCHING": True,
 }
 
 SPECTACULAR_SETTINGS = {
@@ -371,6 +425,8 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
+if TESTING:
+    PASSWORD_HASHERS = ["config.test_hashers.QuickPBKDF2"]
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     # Hashed, compressed files in production; plain storage for tests (no collectstatic manifest there).

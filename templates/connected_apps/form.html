@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}{% if app %}{{ app.name }}{% else %}Add an app{% endif %}{% endblock %}
+
+{% block content %}
+<div class="col-md-7 mx-auto card p-4 shadow">
+    <h2 class="brand">{% if app %}{{ app.name }}{% else %}Add an app{% endif %}</h2>
+    {% if app %}<p class="small text-muted">Client ID: <code>{{ app.client_id }}</code></p>{% endif %}
+
+    <form method="post">
+        {% csrf_token %}
+        {% include "_form_fields.html" %}
+        <button type="submit" class="btn btn-success">{% if app %}Save{% else %}Add app{% endif %}</button>
+        <a class="btn btn-link" href="{% url 'connected_apps:manage' %}">Cancel</a>
+    </form>
+
+    {% if app %}
+        <hr>
+        <div class="d-flex">
+            {% if app.client_type == app.CLIENT_CONFIDENTIAL %}
+                <form method="post" action="{% url 'connected_apps:new_secret' app.pk %}" class="mr-2"
+                      data-confirm="Create a new secret? {{ app.name }} stops working until you update it.">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">New client secret</button>
+                </form>
+            {% endif %}
+            <form method="post" action="{% url 'connected_apps:delete' app.pk %}"
+                  data-confirm="Remove {{ app.name }}? Everyone signed in to it is signed out.">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-danger btn-sm">Remove app</button>
+            </form>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

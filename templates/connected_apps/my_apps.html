@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}Your apps{% endblock %}
+
+{% block content %}
+<div class="col-md-7 mx-auto card p-4 shadow">
+    <h2 class="brand">Your apps</h2>
+    <p class="text-muted">Apps you've signed in to with this account.</p>
+
+    {% for consent in consents %}
+        <div class="feature-row d-flex justify-content-between align-items-center">
+            <div>
+                <strong>{{ consent.app.name }}</strong>
+                <div class="small text-muted">
+                    Last sign-in {{ consent.last_used_at|date:"Y-m-d H:i" }}
+                    {% if consent.shared %}· can {{ consent.shared|join:", "|lower }}{% endif %}
+                </div>
+            </div>
+            <form method="post" action="{% url 'disconnect_app' consent.pk %}" data-confirm="Disconnect {{ consent.app.name }}?">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-danger btn-sm">Disconnect</button>
+            </form>
+        </div>
+    {% empty %}
+        <p>None yet.</p>
+    {% endfor %}
+
+    <a class="btn btn-link mt-2" href="{% url 'security' %}">Back to security</a>
+</div>
+{% endblock %}

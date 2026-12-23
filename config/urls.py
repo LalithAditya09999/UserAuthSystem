@@ -19,6 +19,8 @@ urlpatterns = [
     path("healthz/", healthz, name="healthz"),
     path(".well-known/jwks.json", jwks_view, name="jwks"),
     path("t/<slug:slug>/", enter_tenant, name="enter_tenant"),
+    # "Sign in with…" for connected apps (OAuth2 / OpenID Connect)
+    path("oauth/", include("connected_apps.oauth_urls")),
     path("admin/", admin.site.urls),
     # API docs (split view = no inline script, so it works under our Content Security Policy)
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
@@ -39,6 +41,7 @@ urlpatterns = [
     path("login/", include("social.urls")),
     path("account/2fa/", include("mfa.urls")),
     path("account/passkeys/", include("passkeys.urls")),
+    path("manage/apps/", include("connected_apps.urls")),
     path("manage/features/", manage_features, name="manage_features"),
     path("manage/", include("users.urls")),
 ]

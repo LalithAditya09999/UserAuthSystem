@@ -11,6 +11,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
+from connected_apps.services import revoke_user_tokens
 from tenants.links import absolute_link, entry_prefix
 
 from .tokens import email_verification_token
@@ -97,6 +98,7 @@ def check_password_reset_token(uidb64, token):
 
 
 def revoke_refresh_tokens(user):
-    """Blacklist every outstanding refresh token, logging the user out of all API sessions."""
+    """Log the user out everywhere: every API session and every connected app."""
+    revoke_user_tokens(user)
     for token in OutstandingToken.objects.filter(user=user):
         BlacklistedToken.objects.get_or_create(token=token)

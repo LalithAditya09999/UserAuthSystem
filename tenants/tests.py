@@ -1,21 +1,25 @@
 """Multi-tenancy: separate user pools per app, and apps that share a pool (single sign-on)."""
 
 import re
+from importlib import import_module
 from io import StringIO
+from types import SimpleNamespace
 
 import jwt
+from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.test import Client, TestCase
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
-from features.registry import is_enabled
+from features.models import SiteFeatures
+from features.registry import for_tenant, is_enabled
 from features.tests import set_features
 from tenants.context import platform_tenant, tenant_context
 
@@ -226,6 +230,20 @@ class SigningKeyTests(TenantSetup, APITestCase):
     def test_jwks_contains_no_private_material(self):
         for key in self.client.get(reverse("jwks")).json()["keys"]:
             self.assertNotIn("d", key)
+
+
+class UpgradedDatabaseTests(TestCase):
+    def test_first_new_app_after_upgrading_from_the_single_settings_row(self):
+        """Pre-tenancy databases have a hand-set id=1 row; migration 0004 moves the counter past it."""
+        if connection.vendor != "postgresql":
+            self.skipTest("PostgreSQL id counters")
+        SiteFeatures.objects.all().delete()
+        SiteFeatures.objects.create(pk=1, tenant=platform_tenant())
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT setval(pg_get_serial_sequence('features_sitefeatures', 'id'), 1, false)")
+        migration = import_module("features.migrations.0004_reset_id_sequence")
+        migration.move_sequence_past_existing_rows(apps, SimpleNamespace(connection=connection))
+        self.assertEqual(for_tenant(Tenant.objects.create(slug="new", name="New")).pk, 2)
 
 
 class CreateTenantCommandTests(TestCase):

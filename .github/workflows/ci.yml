@@ -80,4 +80,4 @@ jobs:
           python manage.py createcachetable
 
       - name: Tests
-        run: python manage.py test --noinput
+        run: python manage.py test --noinput --parallel auto

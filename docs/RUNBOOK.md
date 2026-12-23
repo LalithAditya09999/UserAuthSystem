@@ -49,6 +49,18 @@ or delete the entry under *Admin → Axes → Access attempts*.
 
 Then check the audit log for unusual `login_succeeded`, `password_reset` and `user_updated` events.
 
+## Connected apps ("Sign in with…")
+
+| Situation | Action |
+|---|---|
+| An app's client secret leaked | `/manage/apps/` → app → *New client secret*, then update the app. |
+| An app misbehaves | Untick *Sign-in switched on*: its tokens stop working at once. |
+| Yearly, or after changing `FIELD_ENCRYPTION_KEY` | `python manage.py rotate_oidc_key` |
+| The ID-token signing key leaked | `python manage.py rotate_oidc_key --compromised` |
+
+Changing `PUBLIC_BASE_URL` changes the issuer: every connected app must be given the new address.
+Expired tokens are removed by `python manage.py cleartokens` (run daily, next to `prune_audit_log`).
+
 ## Suspicious activity
 
 Admin → Audit events: filter by `login_failed` / `locked_out`, search by IP or username.

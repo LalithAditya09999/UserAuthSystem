@@ -1,5 +1,4 @@
 from django.contrib import messages
-from django.contrib.auth import logout
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
@@ -9,6 +8,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_POST
 
 from features.registry import feature_required, is_enabled
+from tenants.session import logout_within_app
 
 from . import login_flow, services
 from .audit import Action
@@ -31,6 +31,9 @@ class LoginView(auth_views.LoginView):
 
     authentication_form = LoginForm
     redirect_authenticated_user = True
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(waiting_app=login_flow.pending_app_sign_in(self.request), **kwargs)
 
     def post(self, request, *args, **kwargs):
         if not is_enabled("password_login"):
@@ -90,6 +93,12 @@ def profile(request):
     return render(request, "accounts/profile.html", {"form": form})
 
 
+@require_POST
+def log_out(request):
+    logout_within_app(request)
+    return redirect("login")
+
+
 @login_required
 def security(request):
     """Hub for the user's sign-in methods (2FA, passkeys, linked Google account)."""
@@ -100,6 +109,7 @@ def security(request):
         "has_totp": has_totp(user),
         "backup_codes_remaining": remaining_backup_codes(user),
         "passkey_count": user.passkeys.count(),
+        "app_count": user.app_consents.count(),
         "google_linked": user.social_accounts.filter(provider="google").exists(),
     }
     return render(request, "accounts/security.html", context)
@@ -109,7 +119,7 @@ def security(request):
 @require_POST
 def delete_account(request):
     services.delete_own_account(request, request.user)
-    logout(request)
+    logout_within_app(request)
     messages.info(request, "Your account has been deleted.")
     return redirect("login")
 

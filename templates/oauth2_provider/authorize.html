@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}Sign in{% endblock %}
+
+{% block content %}
+<div class="col-md-5 mx-auto card p-4 shadow">
+    {% if error %}
+        <h2 class="text-danger">Can't sign in</h2>
+        <p>The app that sent you here made a mistake in its request. Let its owner know.</p>
+        <p class="small text-muted mb-0">{{ error.error }}{% if error.description %}: {{ error.description }}{% endif %}</p>
+    {% else %}
+        <h2 class="brand text-center">Sign in to {{ application.name }}</h2>
+        <p class="text-center text-muted">as <strong>{{ user.username }}</strong> ({{ user.email }})</p>
+        <hr>
+
+        <p class="mb-2"><strong>{{ application.name }}</strong> would like to:</p>
+        <ul>
+            {% for scope in scopes_descriptions %}<li>{{ scope }}</li>{% endfor %}
+        </ul>
+        <p class="small text-muted">It never sees your password. You can disconnect it any time under Security.</p>
+
+        <form method="post">
+            {% csrf_token %}
+            {% for field in form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}
+            <button type="submit" name="allow" value="true" class="btn btn-success btn-block">Continue</button>
+            <button type="submit" class="btn btn-link btn-block">Cancel</button>
+        </form>
+    {% endif %}
+</div>
+{% endblock %}

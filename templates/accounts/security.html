@@ -56,6 +56,14 @@
 
     <div class="feature-row d-flex justify-content-between align-items-center">
         <div>
+            <strong>Apps</strong>
+            <div class="small text-muted">{{ app_count }} app{{ app_count|pluralize }} you've signed in to with this account</div>
+        </div>
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'my_apps' %}">Manage</a>
+    </div>
+
+    <div class="feature-row d-flex justify-content-between align-items-center">
+        <div>
             <strong>Password</strong>
             <div class="small text-muted">
                 {% if user.has_usable_password %}Set{% else %}No password — you sign in another way{% endif %}

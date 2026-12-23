@@ -5,3 +5,4 @@
 ruff
 pip-audit
 pip-tools
+tblib  # readable failures from parallel test runs

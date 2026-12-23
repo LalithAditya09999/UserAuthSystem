@@ -25,6 +25,29 @@ at **`/.well-known/jwks.json`**. Claims include `tid` (the user pool) and `app` 
 A token is only accepted by apps using the same pool. The Django admin is limited to the platform team;
 each app's owner manages its own users at `/manage/` and features at `/manage/features/`.
 
+## "Sign in with…" for your apps
+
+This service is a standard **OAuth2 / OpenID Connect provider**, so any app can hand sign-in over to it and never
+see a password. The owner adds an app at **`/manage/apps/`** and gets three values for the app's settings:
+
+| Setting | Value |
+|---|---|
+| Issuer / discovery address | `https://<host>/oauth` (everything else is found from `/oauth/.well-known/openid-configuration`) |
+| Client ID | shown when you add the app |
+| Client secret | shown once; server-side apps only (mobile and browser apps have none) |
+
+Use a maintained client library (next-auth, Authlib, AppAuth, Spring Security…). [`examples/demo_app.py`](examples/demo_app.py)
+is a complete working app that spells out each step.
+
+- An app belongs to one tenant, so people sign in with **that app's accounts**, using whatever its owner switched on:
+  password, passkey, email code, Google, 2FA. Apps sharing a user pool get **single sign-on**.
+- People see what an app asks for and agree once; **trusted** apps (your own) skip the question. They can review and
+  disconnect apps under **Security → Apps**.
+- Scopes: `openid`, `profile`, `email`, `phone`. Identify users by `sub`, never by email.
+- Access tokens last 15 minutes, refresh tokens 30 days (replaced on every use). Changing a password, or deactivating
+  or deleting a user, ends their sign-ins in every app at once.
+- ID tokens are RS256-signed. `python manage.py rotate_oidc_key` changes the key (`--compromised` if it leaked).
+
 ## Pick your login features
 
 A superuser switches modules on or off at **`/manage/features/`** (or `GET /api/auth/features/` to read them).
@@ -77,6 +100,7 @@ Interactive docs: **`/api/docs/`** (log in via `/api/auth/login/`, click *Author
 | POST | `/api/auth/register/` | anyone | Create account (inactive) + send verification email |
 | POST | `/api/auth/verify-email/` | anyone | `uid` + `token` from the email → activate account |
 | POST | `/api/auth/verify-email/resend/` | anyone | Send a new verification link |
+| GET / POST | `/oauth/authorize/`, `token/`, `userinfo/`, `revoke/`, `logout/` | connected apps | OAuth2 / OpenID Connect |
 | GET | `/api/auth/features/` | anyone | Which login modules are on |
 | POST | `/api/auth/login/` | anyone | `username` + `password` → tokens, or `mfa_required` + `mfa_token` |
 | POST | `/api/auth/2fa/verify/` | anyone | `mfa_token` + `code` → tokens |

@@ -39,6 +39,7 @@ repository, not on hiding how it works.
 | Operations | `/healthz/`, JSON logs with request ids, optional Sentry | `OperationsTests` |
 | Multi-tenancy | Per-app user pools enforced by tenant-scoped managers; tokens carry `tid` and are rejected by other pools; per-pool lockouts and rate limits; admin limited to the platform tenant | `tenants/tests.py` (fails if scoping is disabled) |
 | Token signing | Ed25519 (EdDSA) with `kid`; private key never leaves the service; public JWKS has no private parts | `SigningKeyTests` |
+| Sign-in provider | Authorization code + PKCE (S256) only, exact redirect addresses, single-use 60 s codes, hashed secrets and tokens, refresh-token replay kills the chain; user, app and tenant re-checked on every token use; login pages may redirect only to the waiting app's origin | `connected_apps/tests.py` |
 | Login modules | Owner switchboard (`/manage/features/`); every method finishes in `accounts/login_flow.py`, so none can skip 2FA, audit or lockout reset; switched-off modules return 404 | `features/tests.py` |
 | 2FA | TOTP with replay protection, encrypted seeds, hashed single-use backup codes, 5-attempt challenges | `mfa/tests.py` |
 | Email sign-in | 6-digit code + link, hashed, 10-minute single use, 5 guesses, link needs a click (scanner-safe) | `magic_login/tests.py` |
@@ -47,6 +48,9 @@ repository, not on hiding how it works.
 
 ## Known limitations
 
+- Connected apps keep their own sessions: logging out here revokes their tokens but can't close their pages (no back-channel logout yet).
+- An ID token's `auth_time` is the user's latest login on any device; `max_age` itself is enforced per session.
+- Browser-only apps on another domain need a small server part: token and userinfo endpoints don't send CORS headers.
 - Passkey cryptography is verified by `py_webauthn`; the tests stub that call (no real authenticator in CI).
 - The database cache makes rate-limit counters slightly approximate under heavy concurrency; use `REDIS_URL` for exact counting at scale.
 - Render's free PostgreSQL plan has no backups (see `docs/RUNBOOK.md`).

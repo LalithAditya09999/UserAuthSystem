@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}Log out{% endblock %}
+
+{% block content %}
+<div class="col-md-5 mx-auto card p-4 shadow text-center">
+    {% if error %}
+        <h2 class="text-danger">Can't log out this way</h2>
+        <p class="mb-0">{{ error.description|default:error.error }}</p>
+    {% else %}
+        <h2 class="brand">Log out?</h2>
+        <p>
+            {% if application %}{{ application.name }} asked to log you out.{% endif %}
+            This ends your session here and cuts off the apps you signed in to with this account.
+            An app may keep its own page open until you log out there.
+        </p>
+
+        <form method="post">
+            {% csrf_token %}
+            {% for field in form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}
+            <button type="submit" name="allow" value="true" class="btn btn-success btn-block">Log out</button>
+            <a class="btn btn-link btn-block" href="{% url 'home' %}">Stay signed in</a>
+        </form>
+    {% endif %}
+</div>
+{% endblock %}

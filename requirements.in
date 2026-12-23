@@ -17,6 +17,7 @@ sentry-sdk>=2.0
 pyotp>=2.9            # authenticator-app 2FA
 segno>=1.6            # QR codes for 2FA setup
 webauthn>=2.0         # passkeys
+django-oauth-toolkit>=3.4,<4.0  # "Sign in with…" provider (OAuth2 / OpenID Connect)
 requests>=2.32        # Google OAuth token exchange
 pyjwt[crypto]>=2.8    # verifying Google ID tokens (RS256)
 cryptography>=43      # encrypting 2FA secrets at rest

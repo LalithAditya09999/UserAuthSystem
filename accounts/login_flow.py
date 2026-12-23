@@ -17,6 +17,7 @@ from django.core.cache import cache
 from django.shortcuts import redirect, resolve_url
 from django.utils.http import url_has_allowed_host_and_scheme
 
+from connected_apps.services import pending as pending_app_sign_in
 from features.registry import is_enabled
 from mfa import services as mfa
 
@@ -31,6 +32,7 @@ GOOGLE = "google"
 PASSKEY = "passkey"
 
 SESSION_KEY = "pending_login"
+AUTH_TIME_KEY = "auth_time"  # when this session logged in, for apps that ask for a recent login
 MFA_TOKEN_SALT = "accounts.login_flow.mfa"
 CHALLENGE_SECONDS = 5 * 60
 MAX_CHALLENGE_ATTEMPTS = 5
@@ -55,7 +57,9 @@ def safe_next_url(request, next_url):
         next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
     ):
         return next_url
-    return resolve_url(settings.LOGIN_REDIRECT_URL)
+    # No explicit target (email code, Google…): go back to the app waiting for this sign-in, if any.
+    waiting = pending_app_sign_in(request)
+    return waiting["next"] if waiting else resolve_url(settings.LOGIN_REDIRECT_URL)
 
 
 def web_login(request, user, method, next_url=None):
@@ -110,6 +114,7 @@ def _session_login(request, user, method, used_mfa):
     request.login_mfa = used_mfa
     # Sends user_logged_in: audit entry, last_login, axes failure reset.
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    request.session[AUTH_TIME_KEY] = int(time.time())
 
 
 # ---------------------------------------------------------------------------
